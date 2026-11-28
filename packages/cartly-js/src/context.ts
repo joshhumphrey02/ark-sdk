@@ -6,6 +6,7 @@ export const Header = {
   tenantId: "X-Tenant-Id",
   accountId: "X-Account-Id",
   storefrontHost: "X-Storefront-Host",
+  storefrontId: "X-Storefront-Id",
   cartToken: "X-Cart-Token",
   conversationToken: "X-Conversation-Token",
   customerToken: "X-Customer-Token",
@@ -30,6 +31,13 @@ export interface RequestContext {
   accountId?: string | null
   /** Shopper-facing hostname for public storefront operations. */
   storefrontHost?: string | null
+  /**
+   * An SDK store's store ID (Settings → SDK & API), for public storefront
+   * operations from its browser or app code. An SDK store has no domain in
+   * Cartly, so it sends this instead of storefrontHost; its server sends its
+   * storefrontKey, which names the store by itself. Not secret.
+   */
+  storefrontId?: string | null
   /** Secret capability token returned by `createCart`. */
   cartToken?: string | null
   /** Secret capability token returned by `contactBusiness`. */
@@ -42,7 +50,8 @@ export interface RequestContext {
   requestId?: string | null
   /**
    * A self-built storefront's key (server only, from its environment): Cartly
-   * then counts its traffic per shopper instead of per server address.
+   * then counts its traffic per shopper instead of per server address. An
+   * SDK store's key also names the store, with no storefrontHost needed.
    */
   storefrontKey?: string | null
   /** The shopper's address as the store's server saw it; read only with a storefrontKey. */
@@ -118,6 +127,9 @@ export function contextHeaders(context: RequestContext): Headers {
     headers.set(Header.storefrontHost, host)
   }
 
+  const storefrontId = check("storefrontId", context.storefrontId, UUID)
+  if (storefrontId) headers.set(Header.storefrontId, storefrontId)
+
   const cart = check("cartToken", context.cartToken, OPAQUE_TOKEN)
   if (cart) headers.set(Header.cartToken, cart)
 
@@ -182,18 +194,31 @@ export function createIdempotencyKey(): string {
   return `chk_${unique}`
 }
 
+/** A host only a private network can resolve: a name without dots, like a container's ("cartly-api"). */
+const privateHost = (hostname: string) =>
+  /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i.test(hostname) &&
+  !/^\d+$/.test(hostname)
+
 /**
  * Refuses to send credentials over plain HTTP except to the local machine.
- * Call it on every configured API URL at startup.
+ * Call it on every configured API URL at startup. A server beside the API
+ * (`privateNetwork`) may also use plain HTTP to a private host name, which
+ * never leaves the machine's container network.
  */
-export function assertSecureUrl(url: string, label = "API URL"): URL {
+export function assertSecureUrl(
+  url: string,
+  label = "API URL",
+  options: { privateNetwork?: boolean } = {}
+): URL {
   let parsed: URL
   try {
     parsed = new URL(url)
   } catch {
     throw new Error(`${label} is not a valid absolute URL.`)
   }
-  const local = ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname)
+  const local =
+    ["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) ||
+    (options.privateNetwork === true && privateHost(parsed.hostname))
   if (parsed.protocol !== "https:" && !(local && parsed.protocol === "http:")) {
     throw new Error(`${label} must use https.`)
   }

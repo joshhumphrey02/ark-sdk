@@ -14,8 +14,14 @@ any runtime with `fetch` and `AbortSignal.any`).
 ## A store's server
 
 Storefront operations are called from the server: the API's CORS allow-list
-does not include merchant domains. Scope each request with `.with()`; every
-value is validated before it becomes a header.
+does not include merchant domains (an SDK store's site address excepted).
+Scope each request with `.with()`; every value is validated before it
+becomes a header.
+
+A store Cartly hosts is named by its host (`storefrontHost`). An SDK store
+(your own site or app) has no domain in Cartly: your server names it with
+its storefront key alone (`storefrontKey`, from Settings → SDK & API), and
+browser or app code with its store ID (`storefrontId`, not secret).
 
 ```ts
 import { createCartlyServerClient, createIdempotencyKey } from "@nerdstackgrp/cartly";
@@ -28,6 +34,8 @@ import {
 
 const cartly = createCartlyServerClient({ apiUrl: "https://api.cartly.store" });
 const store = cartly.with({ storefrontHost: "shop.example.com" });
+// An SDK store's server: the key names the store.
+// const store = cartly.with({ storefrontKey: process.env.CARTLY_STOREFRONT_KEY });
 
 const { storefrontProducts } = await store.request(StorefrontProductsQuery, {
   page: { limit: 24 },

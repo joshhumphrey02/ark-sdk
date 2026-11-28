@@ -17,9 +17,16 @@ export interface CartlyEndpoints {
   graphql: string
 }
 
-/** Validates the configured API URL and derives both endpoints from it. */
-export function cartlyEndpoints(apiUrl: string): CartlyEndpoints {
-  const url = assertSecureUrl(apiUrl, "Cartly API URL")
+/**
+ * Validates the configured API URL and derives both endpoints from it.
+ * `privateNetwork`: a server's own calls, which may use a private host over
+ * plain HTTP (CARTLY_INTERNAL_API_URL=http://cartly-api:3000).
+ */
+export function cartlyEndpoints(
+  apiUrl: string,
+  options: { privateNetwork?: boolean } = {}
+): CartlyEndpoints {
+  const url = assertSecureUrl(apiUrl, "Cartly API URL", options)
   return {
     origin: url.origin,
     graphql: new URL("/api/graphql", url.origin).toString(),
@@ -119,12 +126,14 @@ export type CartlyBrowserClient = ReturnType<typeof createCartlyBrowserClient>
 /**
  * A GraphQL client for server code (route handlers, server actions, server
  * components). It has no session of its own: scope each request with
- * `.with({ storefrontHost, cartToken, ... })`.
+ * `.with({ storefrontHost, cartToken, ... })`. An SDK store's server sends
+ * `.with({ storefrontKey })` alone: the key names its store.
  */
 export function createCartlyServerClient(
   options: CartlyClientOptions & { init?: FetchInit }
 ) {
-  const endpoints = cartlyEndpoints(options.apiUrl)
+  // A server beside the API may reach it over its private network.
+  const endpoints = cartlyEndpoints(options.apiUrl, { privateNetwork: true })
   return createGraphQLClient({
     endpoint: endpoints.graphql,
     fetch: options.fetch,

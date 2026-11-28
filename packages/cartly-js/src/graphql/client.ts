@@ -86,6 +86,33 @@ export interface GraphQLClient {
   readonly scope: Readonly<RequestContext>
 }
 
+/**
+ * Where this server reaches Cartly: its private address when it has one
+ * (CARTLY_INTERNAL_API_URL, for a store running beside the API), else the public
+ * one. The private route skips the trip out through the CDN and back.
+ */
+export function cartlyServerApiUrl(): string | undefined {
+  const env = serverEnv()
+  return env?.CARTLY_INTERNAL_API_URL?.trim() || env?.CARTLY_API_URL
+}
+
+/**
+ * Cartly's public address (CARTLY_API_URL), for links a browser follows, such
+ * as Google and Apple sign-in. Never the private one: browsers can't reach it.
+ */
+export function cartlyPublicApiUrl(): string | undefined {
+  return serverEnv()?.CARTLY_API_URL?.trim() || undefined
+}
+
+/**
+ * The server's environment where there is one (Node, Bun); none in browsers
+ * or React Native. Typed here so the SDK builds without Node's types.
+ */
+function serverEnv(): Record<string, string | undefined> | undefined {
+  return (globalThis as { process?: { env?: Record<string, string | undefined> } })
+    .process?.env
+}
+
 /** Reads the operation name, used for logging and cache keys. */
 export function operationName(document: { toString(): string }) {
   return (

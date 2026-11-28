@@ -15,12 +15,6 @@ export type AddressInput = {
   stateRegion?: string | null | undefined;
 };
 
-export type BankTransferProofInput = {
-  note?: string | null | undefined;
-  /** The reference or narration the shopper’s bank shows. */
-  reference: string;
-};
-
 export type BookingConfirmation =
   /** Confirmed when booked (or paid). */
   | 'AUTOMATIC'
@@ -106,9 +100,8 @@ export type CheckoutInput = {
   shippingMethodId?: string | number | null | undefined;
 };
 
-/** ONLINE: card/bank payment (Cartly Gateway or the store’s own Paystack). BANK_TRANSFER: the shopper transfers to the store’s bank account and staff confirm it. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection. */
+/** ONLINE: card or bank transfer on Cartly’s checkout, into the business’s wallet. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection. */
 export type CheckoutPaymentMethod =
-  | 'BANK_TRANSFER'
   | 'CASH_ON_DELIVERY'
   | 'ONLINE'
   | '%future added value';
@@ -132,8 +125,6 @@ export type CreateBookingInput = {
   notes?: string | null | undefined;
   /** Weekly repeats, the first included (default 1; at most the bookable’s maxOccurrences). */
   occurrences?: number | null | undefined;
-  /** Paid bookings: ONLINE (default) or BANK_TRANSFER. */
-  paymentMethod?: string | null | undefined;
   phone?: string | null | undefined;
   /** Seats, guests or units (default 1). */
   quantity?: number | null | undefined;
@@ -162,6 +153,95 @@ export type CustomerConversationInput = {
   contactPhone?: string | null | undefined;
   subject: string;
 };
+
+export type CustomerReturnInput = {
+  items: Array<CustomerReturnItemInput>;
+  /** Anything the store should know. */
+  note?: string | null | undefined;
+};
+
+export type CustomerReturnItemInput = {
+  /** ShopperOrderLine.id. */
+  lineId: string | number;
+  note?: string | null | undefined;
+  quantity: number;
+  reason: ReturnReason;
+};
+
+/** A field of a form for Elora to fill in. */
+export type EloraFillFieldInput = {
+  /** What belongs in the field, in your words. Elora reads it. */
+  hint?: string | null | undefined;
+  /** Where the value goes in the answer: letters, digits and underscores, starting with a letter. */
+  key: string;
+  label: string;
+  /** Text: most characters. Lists and MULTI_SELECT: most items. */
+  max?: number | null | undefined;
+  /** SELECT and MULTI_SELECT: the allowed values. */
+  options?: Array<string> | null | undefined;
+  type: EloraFillFieldType;
+};
+
+/** The kind of value a form field takes. Matches custom record field types, plus LIST and NAME_VALUE_LIST. */
+export type EloraFillFieldType =
+  | 'BOOLEAN'
+  | 'DATE'
+  | 'DATETIME'
+  | 'DECIMAL'
+  | 'EMAIL'
+  | 'INTEGER'
+  | 'LIST'
+  | 'LONG_TEXT'
+  | 'MONEY'
+  | 'MULTI_SELECT'
+  | 'NAME_VALUE_LIST'
+  | 'PHONE'
+  | 'SELECT'
+  | 'TEXT'
+  | 'URL'
+  | '%future added value';
+
+/** What to fill in, and from what. Nothing is saved. */
+export type EloraFillFormInput = {
+  /** Who it is written for, e.g. "gift buyers in Lagos". */
+  audience?: string | null | undefined;
+  /** Values already filled in, keyed by field: kept as given and used as context; only empty fields are filled. */
+  current?: unknown;
+  /** What the merchant says about it, in their own words. */
+  description?: string | null | undefined;
+  /** CUSTOM: the form (at most 40 fields). Other forms: fields added to theirs. */
+  fields?: Array<EloraFillFieldInput> | null | undefined;
+  form: EloraFillFormKind;
+  /** The business’s own ready images. */
+  imageAssetIds?: Array<string | number> | null | undefined;
+  /** Public https image URLs (JPEG, PNG, WebP or GIF, up to 5 MB); Cartly fetches them. At most 6 photos in all. */
+  imageUrls?: Array<string> | null | undefined;
+  /** Language to write in, e.g. "en-GB" or "French". */
+  language?: string | null | undefined;
+  /** With photos: look first, then write (default true). False is cheaper and less exact. */
+  observe?: boolean | null | undefined;
+  /** Built-in forms: only these of their field keys. */
+  only?: Array<string> | null | undefined;
+  /** SOCIAL_CAPTION: e.g. Instagram, TikTok, X, Facebook, WhatsApp. */
+  platform?: string | null | undefined;
+  /** RECORD: the custom record type key. */
+  recordType?: string | null | undefined;
+  /** e.g. "warm and premium". */
+  tone?: string | null | undefined;
+};
+
+/** Which form Elora fills in: a built-in one (PRODUCT, PROPERTY, EVENT, SERVICE, PRODUCT_COPY, SEO, SOCIAL_CAPTION), a custom record type (RECORD), or fields you send (CUSTOM). */
+export type EloraFillFormKind =
+  | 'CUSTOM'
+  | 'EVENT'
+  | 'PRODUCT'
+  | 'PRODUCT_COPY'
+  | 'PROPERTY'
+  | 'RECORD'
+  | 'SEO'
+  | 'SERVICE'
+  | 'SOCIAL_CAPTION'
+  | '%future added value';
 
 export type EntityFieldType =
   | 'BOOLEAN'
@@ -248,16 +328,12 @@ export type OrderActivityKind =
   | 'PAID'
   /** The provider declined the payment. */
   | 'PAYMENT_FAILED'
-  /** A new order (paid online later, bank transfer, or cash on delivery). */
+  /** A new order (paid online later, or cash on delivery). */
   | 'PLACED'
   /** A refund completed. */
   | 'REFUNDED'
   /** Fulfilment status changed (processing, shipped, delivered, cancelled…). */
   | 'STATUS_CHANGED'
-  /** Staff could not find the transfer. */
-  | 'TRANSFER_REJECTED'
-  /** The shopper reported a bank transfer. */
-  | 'TRANSFER_SUBMITTED'
   | '%future added value';
 
 /** Cursor pagination. limit defaults to 25, at most 100. */
@@ -385,6 +461,30 @@ export type RecordFilterOp =
   | 'LTE'
   | '%future added value';
 
+/** Why an item came back. */
+export type ReturnReason =
+  | 'CHANGED_MIND'
+  | 'DAMAGED'
+  | 'DEFECTIVE'
+  | 'NOT_AS_DESCRIBED'
+  | 'OTHER'
+  | 'SIZE_OR_FIT'
+  | 'WRONG_ITEM'
+  | '%future added value';
+
+export type ReturnStatus =
+  /** Withdrawn. */
+  | 'CANCELLED'
+  /** The items came back and the return is settled. */
+  | 'CLOSED'
+  /** Staff said no (declineReason says why). */
+  | 'DECLINED'
+  /** Approved or recorded by staff: waiting for the items. */
+  | 'OPEN'
+  /** The shopper asked from the store; approve or decline it. */
+  | 'REQUESTED'
+  | '%future added value';
+
 /** PENDING until the business publishes or rejects it. */
 export type ReviewStatus =
   | 'PENDING'
@@ -407,7 +507,7 @@ export type SeoDocumentInput = {
   /** The request’s query string: `page` keeps its own canonical; filters and sorting are noindexed and canonicalised to the plain listing; tracking parameters are ignored. */
   query?: string | null | undefined;
   resource: SeoResourceKind;
-  /** PRODUCT, CATEGORY, COLLECTION, PROPERTY: the slug from the URL. */
+  /** PRODUCT, CATEGORY, COLLECTION, PROPERTY, POST: the slug from the URL. */
   slug?: string | null | undefined;
   /** PAGE without an SEO record (e.g. /shop): its title. */
   title?: string | null | undefined;
@@ -435,6 +535,7 @@ export type SeoResourceKind =
   | 'COLLECTION'
   | 'HOME'
   | 'PAGE'
+  | 'POST'
   | 'PRODUCT'
   | 'PROPERTY'
   | '%future added value';
@@ -444,6 +545,15 @@ export type ShippingRateType =
   | 'FREE'
   | 'PICKUP'
   | '%future added value';
+
+export type StorefrontBlogFilter = {
+  categorySlug?: string | null | undefined;
+  featured?: boolean | null | undefined;
+  /** Words in the title or excerpt. */
+  search?: string | null | undefined;
+  /** Exact tag, as written on the post. */
+  tag?: string | null | undefined;
+};
 
 export type StorefrontHeroInput = {
   badge?: StorefrontStatInput | null | undefined;
@@ -573,12 +683,13 @@ export type StorefrontPageFilter = {
   pathPrefix?: string | null | undefined;
 };
 
-/** HOME ("/"), any other PAGE, or the HEADER and FOOTER shown on every page. */
+/** HOME ("/"), any other PAGE, a HEADER or FOOTER (the site's own at "@header"/"@footer", shown on every page that doesn't choose another at "@header/<name>"…), or a TEMPLATE: the design around pages the store fills itself ("@account", "@product", "@collection", "@category"). */
 export type StorefrontPageKind =
   | 'FOOTER'
   | 'HEADER'
   | 'HOME'
   | 'PAGE'
+  | 'TEMPLATE'
   | '%future added value';
 
 export type StorefrontProductFilter = {
@@ -660,21 +771,48 @@ export type ViewerQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type ViewerQuery = { viewer: { id: string, email: string, displayName: string | null, emailVerified: boolean, mfaEnabled: boolean, businesses: Array<{ id: string, name: string, slug: string, status: TenantStatus, verticals: Array<BusinessVertical>, roles: Array<{ key: string, name: string }> }> } };
 
-export type PaymentSessionFieldsFragment = { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, reference: string, submittedAt: string | null, rejectionReason: string | null } | null };
+export type StorefrontBlogPostSummaryFieldsFragment = { slug: string, title: string, excerpt: string | null, tags: Array<string>, authorName: string | null, publishedAt: string, readingMinutes: number, featured: boolean, cover: { assetId: string, url: string | null, alt: string | null } | null, category: { slug: string, name: string } | null };
+
+export type StorefrontBlogPostsQueryVariables = Exact<{
+  filter?: StorefrontBlogFilter | null | undefined;
+  page?: PageInput | null | undefined;
+}>;
+
+
+export type StorefrontBlogPostsQuery = { storefrontBlogPosts: { items: Array<{ slug: string, title: string, excerpt: string | null, tags: Array<string>, authorName: string | null, publishedAt: string, readingMinutes: number, featured: boolean, cover: { assetId: string, url: string | null, alt: string | null } | null, category: { slug: string, name: string } | null }>, pageInfo: { hasMore: boolean, nextCursor: string | null } } };
+
+export type StorefrontBlogPostQueryVariables = Exact<{
+  slug: string;
+}>;
+
+
+export type StorefrontBlogPostQuery = { storefrontBlogPost: { slug: string, title: string, excerpt: string | null, tags: Array<string>, authorName: string | null, publishedAt: string, readingMinutes: number, featured: boolean, body: string, updatedAt: string, cover: { assetId: string, url: string | null, alt: string | null } | null, category: { slug: string, name: string } | null, related: Array<{ slug: string, title: string, excerpt: string | null, tags: Array<string>, authorName: string | null, publishedAt: string, readingMinutes: number, featured: boolean, cover: { assetId: string, url: string | null, alt: string | null } | null, category: { slug: string, name: string } | null }> } };
+
+export type StorefrontBlogCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StorefrontBlogCategoriesQuery = { storefrontBlogCategories: Array<{ slug: string, name: string, description: string | null, postCount: number }> };
+
+export type StorefrontBlogFeedQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StorefrontBlogFeedQuery = { storefrontBlogFeed: { contentType: string, body: string } };
+
+export type PaymentSessionFieldsFragment = { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> };
 
 export type PaymentSessionQueryVariables = Exact<{
   token: string;
 }>;
 
 
-export type PaymentSessionQuery = { paymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, reference: string, submittedAt: string | null, rejectionReason: string | null } | null } };
+export type PaymentSessionQuery = { paymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> } };
 
 export type RefreshPaymentSessionMutationVariables = Exact<{
   token: string;
 }>;
 
 
-export type RefreshPaymentSessionMutation = { refreshPaymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, reference: string, submittedAt: string | null, rejectionReason: string | null } | null } };
+export type RefreshPaymentSessionMutation = { refreshPaymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> } };
 
 export type StartPaymentSessionMutationVariables = Exact<{
   token: string;
@@ -684,13 +822,19 @@ export type StartPaymentSessionMutationVariables = Exact<{
 
 export type StartPaymentSessionMutation = { startPaymentSession: { checkoutUrl: string | null } };
 
-export type SubmitBankTransferProofMutationVariables = Exact<{
-  token: string;
-  input: BankTransferProofInput;
+export type EloraFillFormFieldsFragment = { key: string, label: string, type: EloraFillFieldType, hint: string | null, options: Array<string> | null, max: number | null };
+
+export type EloraFillMutationVariables = Exact<{
+  input: EloraFillFormInput;
 }>;
 
 
-export type SubmitBankTransferProofMutation = { submitBankTransferProof: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, reference: string, submittedAt: string | null, rejectionReason: string | null } | null } };
+export type EloraFillMutation = { eloraFill: { form: EloraFillFormKind, values: unknown, confidence: number, missingDetails: Array<string>, observed: unknown, fields: Array<{ key: string, label: string, type: EloraFillFieldType, hint: string | null, options: Array<string> | null, max: number | null }> } };
+
+export type EloraFillFormsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type EloraFillFormsQuery = { eloraFillForms: Array<{ form: EloraFillFormKind, description: string, fields: Array<{ key: string, label: string, type: EloraFillFieldType, hint: string | null, options: Array<string> | null, max: number | null }> }> };
 
 export type ListingCardFieldsFragment = { id: string, slug: string, title: string, referenceCode: string, category: PropertyCategory, listingType: ListingType, status: PropertyAvailability, price: string | null, priceOnRequest: boolean, pricePeriod: PricePeriod, currency: string, bedrooms: number | null, bathrooms: number | null, city: string | null, stateRegion: string | null, media: Array<{ id: string, url: string | null, caption: string | null, kind: MediaKind, isFloorPlan: boolean }> };
 
@@ -769,6 +913,11 @@ export type StorefrontRoutingQueryVariables = Exact<{
 
 export type StorefrontRoutingQuery = { storefrontCanonicalHost: { businessSlug: string, appKey: string | null, canonicalHost: string, redirectTo: string | null, selfBuilt: boolean } };
 
+export type StorefrontContentVersionQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StorefrontContentVersionQuery = { storefrontContentVersion: string };
+
 export type StorefrontRouteQueryVariables = Exact<{ [key: string]: never; }>;
 
 
@@ -800,6 +949,13 @@ export type StorefrontVisualChromeQueryVariables = Exact<{ [key: string]: never;
 
 export type StorefrontVisualChromeQuery = { storefrontVisualChrome: { header: unknown, footer: unknown, theme: unknown, data: unknown, navigation: Array<{ label: string, href: string }> } | null };
 
+export type StorefrontVisualTemplateQueryVariables = Exact<{
+  template: string;
+}>;
+
+
+export type StorefrontVisualTemplateQuery = { storefrontVisualTemplate: { document: unknown, theme: unknown, data: unknown, navigation: Array<{ label: string, href: string }> } | null };
+
 export type StorefrontPagePreviewQueryVariables = Exact<{
   token: string;
 }>;
@@ -826,6 +982,13 @@ export type StorefrontProductQueryVariables = Exact<{
 
 
 export type StorefrontProductQuery = { storefrontProduct: { description: string | null, seoTitle: string | null, seoDescription: string | null, tags: Array<string>, categoryIds: Array<string>, id: string, slug: string, title: string, attributes: Array<{ code: string, name: string, value: unknown }>, variants: Array<{ sku: string, title: string | null, id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean, options: Array<{ name: string, value: string }> }>, options: Array<{ name: string, values: Array<string> }>, media: Array<{ variantId: string | null, id: string, url: string | null, altText: string | null, kind: MediaKind }> } };
+
+export type StorefrontPricesQueryVariables = Exact<{
+  variantIds: Array<string | number> | string | number;
+}>;
+
+
+export type StorefrontPricesQuery = { storefrontPrices: Array<{ variantId: string, currency: string, listPrice: string, price: string, priceListName: string | null, tiers: Array<{ minQuantity: number, price: string }> }> };
 
 export type StorefrontCategoriesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -898,14 +1061,21 @@ export type IntroductoryOfferQuery = { introductoryOffer: { available: boolean, 
 export type StorefrontCheckoutOptionsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type StorefrontCheckoutOptionsQuery = { storefrontShippingMethods: Array<{ id: string, name: string, description: string | null, price: string, currency: string, rateType: ShippingRateType, minOrderSubtotal: string | null, estimatedMinDays: number | null, estimatedMaxDays: number | null, countryCodes: Array<string> }>, storefrontPaymentMethods: { online: boolean, bankTransfer: boolean, cashOnDelivery: boolean, cashOnDeliveryCountries: Array<string> } };
+export type StorefrontCheckoutOptionsQuery = { storefrontShippingMethods: Array<{ id: string, name: string, description: string | null, price: string, currency: string, rateType: ShippingRateType, minOrderSubtotal: string | null, estimatedMinDays: number | null, estimatedMaxDays: number | null, countryCodes: Array<string> }>, storefrontPaymentMethods: { online: boolean, cashOnDelivery: boolean, cashOnDeliveryCountries: Array<string> }, storefrontOrdering: { acceptingOrders: boolean, pausedMessage: string | null, minimumOrderTotal: string | null, currency: string, returnsEnabled: boolean, returnWindowDays: number } };
+
+export type StoreRegionsQueryVariables = Exact<{
+  countryCode: string;
+}>;
+
+
+export type StoreRegionsQuery = { geoRegions: Array<{ code: string, name: string }> };
 
 export type CheckoutMutationVariables = Exact<{
   input: CheckoutInput;
 }>;
 
 
-export type CheckoutMutation = { checkout: { orderId: string, orderNumber: number, total: string, currency: string, sessionToken: string, payment: { method: CheckoutPaymentMethod, checkoutUrl: string | null, reference: string, bankTransfer: { bankName: string, accountName: string, accountNumber: string, amount: string, currency: string, reference: string, instructions: string | null, expiresAt: string } | null } } };
+export type CheckoutMutation = { checkout: { orderId: string, orderNumber: number, total: string, currency: string, sessionToken: string, payment: { method: CheckoutPaymentMethod, checkoutUrl: string | null, reference: string } } };
 
 export type ContactBusinessMutationVariables = Exact<{
   input: CustomerConversationInput;
@@ -1000,7 +1170,15 @@ export type CustomerOrderQueryVariables = Exact<{
 }>;
 
 
-export type CustomerOrderQuery = { customerOrder: { orderNumber: number, status: string, paymentStatus: string, fulfillmentStatus: string, placedAt: string, currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, note: string | null, paymentMethod: string | null, shippingMethodName: string | null, canPay: boolean, shippingAddress: { recipientName: string, phone: string | null, line1: string, line2: string | null, city: string, stateRegion: string | null, postalCode: string | null, countryCode: string } | null, lines: Array<{ productTitle: string, variantTitle: string | null, sku: string, quantity: number, unitPrice: string, lineTotal: string, productSlug: string | null, propertySlug: string | null, imageUrl: string | null }>, instalments: Array<{ id: string, title: string, sequence: number, count: number, dueDate: string, amount: string, currency: string, status: string, paidAt: string | null, canPay: boolean }>, events: Array<{ kind: string, at: string }> } };
+export type CustomerOrderQuery = { customerOrder: { orderNumber: number, status: string, paymentStatus: string, fulfillmentStatus: string, placedAt: string, currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, note: string | null, paymentMethod: string | null, shippingMethodName: string | null, canPay: boolean, canRequestReturn: boolean, returnWindowEndsAt: string | null, shippingAddress: { recipientName: string, phone: string | null, line1: string, line2: string | null, city: string, stateRegion: string | null, postalCode: string | null, countryCode: string } | null, lines: Array<{ id: string, returnableQuantity: number, productTitle: string, variantTitle: string | null, sku: string, quantity: number, unitPrice: string, lineTotal: string, productSlug: string | null, propertySlug: string | null, imageUrl: string | null }>, instalments: Array<{ id: string, title: string, sequence: number, count: number, dueDate: string, amount: string, currency: string, status: string, paidAt: string | null, canPay: boolean }>, events: Array<{ kind: string, at: string }>, returns: Array<{ returnNumber: number, status: ReturnStatus, createdAt: string, declineReason: string | null, refundedAmount: string | null, lines: Array<{ productTitle: string, variantTitle: string | null, quantity: number }> }> } };
+
+export type RequestCustomerOrderReturnMutationVariables = Exact<{
+  orderNumber: number;
+  input: CustomerReturnInput;
+}>;
+
+
+export type RequestCustomerOrderReturnMutation = { requestCustomerOrderReturn: { returnNumber: number, status: ReturnStatus } };
 
 export type ResumeCustomerOrderPaymentMutationVariables = Exact<{
   orderNumber: number;
@@ -1012,7 +1190,6 @@ export type ResumeCustomerOrderPaymentMutation = { resumeCustomerOrderPayment: s
 export type PayCustomerInstalmentMutationVariables = Exact<{
   orderNumber: number;
   instalmentId: string | number;
-  paymentMethod?: CheckoutPaymentMethod | null | undefined;
 }>;
 
 
@@ -1154,7 +1331,7 @@ export type StorefrontPageQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontPageQuery = { storefrontPage: { path: string, kind: SeoPageKind, title: string, summary: string | null, body: string | null, updatedAt: string, images: Array<{ assetId: string, url: string | null, alt: string | null }>, faq: Array<{ question: string, answer: string }> } };
+export type StorefrontPageQuery = { storefrontPage: { path: string, kind: SeoPageKind, title: string, summary: string | null, body: string | null, updatedAt: string, images: Array<{ assetId: string, url: string | null, alt: string | null }>, media: Array<{ assetId: string, kind: MediaKind, url: string | null, poster: string | null, alt: string | null }>, faq: Array<{ question: string, answer: string }> } };
 
 export type StorefrontPagesQueryVariables = Exact<{
   filter?: StorefrontPageFilter | null | undefined;
@@ -1253,7 +1430,7 @@ export type CreateBookingMutationVariables = Exact<{
 }>;
 
 
-export type CreateBookingMutation = { createBooking: { accessToken: string, sessionToken: string | null, booking: { reference: string, status: BookingStatus, startsAt: string, endsAt: string, units: number, quantity: number, guestName: string, subtotal: string | null, discountTotal: string | null, couponCode: string | null, total: string | null, currency: string | null, depositAmount: string | null, balanceDue: string | null, balancePaid: boolean, paid: boolean, holdExpiresAt: string | null, canCancel: boolean, canPayBalance: boolean, createdAt: string, bookable: { slug: string, name: string, unit: BookingUnit }, occurrences: Array<{ reference: string, startsAt: string, endsAt: string, status: BookingStatus }> }, payment: { method: string, reference: string, checkoutUrl: string | null, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, amount: string, currency: string, reference: string, expiresAt: string } | null } | null } };
+export type CreateBookingMutation = { createBooking: { accessToken: string, sessionToken: string | null, booking: { reference: string, status: BookingStatus, startsAt: string, endsAt: string, units: number, quantity: number, guestName: string, subtotal: string | null, discountTotal: string | null, couponCode: string | null, total: string | null, currency: string | null, depositAmount: string | null, balanceDue: string | null, balancePaid: boolean, paid: boolean, holdExpiresAt: string | null, canCancel: boolean, canPayBalance: boolean, createdAt: string, bookable: { slug: string, name: string, unit: BookingUnit }, occurrences: Array<{ reference: string, startsAt: string, endsAt: string, status: BookingStatus }> }, payment: { method: string, reference: string, checkoutUrl: string | null } | null } };
 
 export type MyBookingQueryVariables = Exact<{
   token: string;
@@ -1276,16 +1453,15 @@ export type CustomerBookingsQuery = { customerBookings: Array<{ reference: strin
 
 export type PayBookingBalanceMutationVariables = Exact<{
   token: string;
-  paymentMethod?: string | null | undefined;
 }>;
 
 
-export type PayBookingBalanceMutation = { payBookingBalance: { sessionToken: string, payment: { method: string, reference: string, checkoutUrl: string | null, bankTransfer: { bankName: string, accountName: string, accountNumber: string, instructions: string | null, amount: string, currency: string, reference: string, expiresAt: string } | null } } };
+export type PayBookingBalanceMutation = { payBookingBalance: { sessionToken: string, payment: { method: string, reference: string, checkoutUrl: string | null } } };
 
 export type StorefrontPaymentMethodsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type StorefrontPaymentMethodsQuery = { storefrontPaymentMethods: { online: boolean, bankTransfer: boolean } };
+export type StorefrontPaymentMethodsQuery = { storefrontPaymentMethods: { online: boolean } };
 
 export type StorefrontFontCatalogQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1324,6 +1500,36 @@ export class TypedDocumentString<TResult, TVariables>
     return this.value;
   }
 }
+export const StorefrontImageFieldsFragmentDoc = new TypedDocumentString(`
+    fragment StorefrontImageFields on StorefrontImage {
+  assetId
+  url
+  alt
+}
+    `, {"fragmentName":"StorefrontImageFields"}) as unknown as TypedDocumentString<StorefrontImageFieldsFragment, unknown>;
+export const StorefrontBlogPostSummaryFieldsFragmentDoc = new TypedDocumentString(`
+    fragment StorefrontBlogPostSummaryFields on StorefrontBlogPostSummary {
+  slug
+  title
+  excerpt
+  cover {
+    ...StorefrontImageFields
+  }
+  category {
+    slug
+    name
+  }
+  tags
+  authorName
+  publishedAt
+  readingMinutes
+  featured
+}
+    fragment StorefrontImageFields on StorefrontImage {
+  assetId
+  url
+  alt
+}`, {"fragmentName":"StorefrontBlogPostSummaryFields"}) as unknown as TypedDocumentString<StorefrontBlogPostSummaryFieldsFragment, unknown>;
 export const PaymentSessionFieldsFragmentDoc = new TypedDocumentString(`
     fragment PaymentSessionFields on PaymentSessionView {
   status
@@ -1349,18 +1555,19 @@ export const PaymentSessionFieldsFragmentDoc = new TypedDocumentString(`
     quantity
     amount
   }
-  bankTransfer {
-    bankName
-    accountName
-    accountNumber
-    instructions
-    reference
-    submittedAt
-    rejectionReason
-  }
   cashOnDeliveryInstructions
 }
     `, {"fragmentName":"PaymentSessionFields"}) as unknown as TypedDocumentString<PaymentSessionFieldsFragment, unknown>;
+export const EloraFillFormFieldsFragmentDoc = new TypedDocumentString(`
+    fragment EloraFillFormFields on EloraFillField {
+  key
+  label
+  type
+  hint
+  options
+  max
+}
+    `, {"fragmentName":"EloraFillFormFields"}) as unknown as TypedDocumentString<EloraFillFormFieldsFragment, unknown>;
 export const ListingCardFieldsFragmentDoc = new TypedDocumentString(`
     fragment ListingCardFields on PublicProperty {
   id
@@ -1470,13 +1677,6 @@ export const ShopperAddressFieldsFragmentDoc = new TypedDocumentString(`
   isDefaultBilling
 }
     `, {"fragmentName":"ShopperAddressFields"}) as unknown as TypedDocumentString<ShopperAddressFieldsFragment, unknown>;
-export const StorefrontImageFieldsFragmentDoc = new TypedDocumentString(`
-    fragment StorefrontImageFields on StorefrontImage {
-  assetId
-  url
-  alt
-}
-    `, {"fragmentName":"StorefrontImageFields"}) as unknown as TypedDocumentString<StorefrontImageFieldsFragment, unknown>;
 export const StorefrontHomePageFieldsFragmentDoc = new TypedDocumentString(`
     fragment StorefrontHomePageFields on StorefrontHomePage {
   announcement
@@ -1669,6 +1869,105 @@ export const ViewerDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<ViewerQuery, ViewerQueryVariables>;
+export const StorefrontBlogPostsDocument = new TypedDocumentString(`
+    query StorefrontBlogPosts($filter: StorefrontBlogFilter, $page: PageInput) {
+  storefrontBlogPosts(filter: $filter, page: $page) {
+    items {
+      ...StorefrontBlogPostSummaryFields
+    }
+    pageInfo {
+      hasMore
+      nextCursor
+    }
+  }
+}
+    fragment StorefrontBlogPostSummaryFields on StorefrontBlogPostSummary {
+  slug
+  title
+  excerpt
+  cover {
+    ...StorefrontImageFields
+  }
+  category {
+    slug
+    name
+  }
+  tags
+  authorName
+  publishedAt
+  readingMinutes
+  featured
+}
+fragment StorefrontImageFields on StorefrontImage {
+  assetId
+  url
+  alt
+}`) as unknown as TypedDocumentString<StorefrontBlogPostsQuery, StorefrontBlogPostsQueryVariables>;
+export const StorefrontBlogPostDocument = new TypedDocumentString(`
+    query StorefrontBlogPost($slug: String!) {
+  storefrontBlogPost(slug: $slug) {
+    slug
+    title
+    excerpt
+    cover {
+      ...StorefrontImageFields
+    }
+    category {
+      slug
+      name
+    }
+    tags
+    authorName
+    publishedAt
+    readingMinutes
+    featured
+    body
+    updatedAt
+    related {
+      ...StorefrontBlogPostSummaryFields
+    }
+  }
+}
+    fragment StorefrontBlogPostSummaryFields on StorefrontBlogPostSummary {
+  slug
+  title
+  excerpt
+  cover {
+    ...StorefrontImageFields
+  }
+  category {
+    slug
+    name
+  }
+  tags
+  authorName
+  publishedAt
+  readingMinutes
+  featured
+}
+fragment StorefrontImageFields on StorefrontImage {
+  assetId
+  url
+  alt
+}`) as unknown as TypedDocumentString<StorefrontBlogPostQuery, StorefrontBlogPostQueryVariables>;
+export const StorefrontBlogCategoriesDocument = new TypedDocumentString(`
+    query StorefrontBlogCategories {
+  storefrontBlogCategories {
+    slug
+    name
+    description
+    postCount
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontBlogCategoriesQuery, StorefrontBlogCategoriesQueryVariables>;
+export const StorefrontBlogFeedDocument = new TypedDocumentString(`
+    query StorefrontBlogFeed {
+  storefrontBlogFeed {
+    contentType
+    body
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontBlogFeedQuery, StorefrontBlogFeedQueryVariables>;
 export const PaymentSessionDocument = new TypedDocumentString(`
     query PaymentSession($token: String!) {
   paymentSession(token: $token) {
@@ -1698,15 +1997,6 @@ export const PaymentSessionDocument = new TypedDocumentString(`
     description
     quantity
     amount
-  }
-  bankTransfer {
-    bankName
-    accountName
-    accountNumber
-    instructions
-    reference
-    submittedAt
-    rejectionReason
   }
   cashOnDeliveryInstructions
 }`) as unknown as TypedDocumentString<PaymentSessionQuery, PaymentSessionQueryVariables>;
@@ -1740,15 +2030,6 @@ export const RefreshPaymentSessionDocument = new TypedDocumentString(`
     quantity
     amount
   }
-  bankTransfer {
-    bankName
-    accountName
-    accountNumber
-    instructions
-    reference
-    submittedAt
-    rejectionReason
-  }
   cashOnDeliveryInstructions
 }`) as unknown as TypedDocumentString<RefreshPaymentSessionMutation, RefreshPaymentSessionMutationVariables>;
 export const StartPaymentSessionDocument = new TypedDocumentString(`
@@ -1758,47 +2039,45 @@ export const StartPaymentSessionDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<StartPaymentSessionMutation, StartPaymentSessionMutationVariables>;
-export const SubmitBankTransferProofDocument = new TypedDocumentString(`
-    mutation SubmitBankTransferProof($token: String!, $input: BankTransferProofInput!) {
-  submitBankTransferProof(token: $token, input: $input) {
-    ...PaymentSessionFields
+export const EloraFillDocument = new TypedDocumentString(`
+    mutation EloraFill($input: EloraFillFormInput!) {
+  eloraFill(input: $input) {
+    form
+    values
+    confidence
+    missingDetails
+    observed
+    fields {
+      ...EloraFillFormFields
+    }
   }
 }
-    fragment PaymentSessionFields on PaymentSessionView {
-  status
-  resourceType
-  amount
-  currency
-  methods
-  method
-  paymentReference
-  expiresAt
-  completedAt
-  title
-  merchant {
-    name
-    logoUrl
-    primaryColor
-    accentColor
-    headingFont
-    bodyFont
-  }
-  lines {
+    fragment EloraFillFormFields on EloraFillField {
+  key
+  label
+  type
+  hint
+  options
+  max
+}`) as unknown as TypedDocumentString<EloraFillMutation, EloraFillMutationVariables>;
+export const EloraFillFormsDocument = new TypedDocumentString(`
+    query EloraFillForms {
+  eloraFillForms {
+    form
     description
-    quantity
-    amount
+    fields {
+      ...EloraFillFormFields
+    }
   }
-  bankTransfer {
-    bankName
-    accountName
-    accountNumber
-    instructions
-    reference
-    submittedAt
-    rejectionReason
-  }
-  cashOnDeliveryInstructions
-}`) as unknown as TypedDocumentString<SubmitBankTransferProofMutation, SubmitBankTransferProofMutationVariables>;
+}
+    fragment EloraFillFormFields on EloraFillField {
+  key
+  label
+  type
+  hint
+  options
+  max
+}`) as unknown as TypedDocumentString<EloraFillFormsQuery, EloraFillFormsQueryVariables>;
 export const ListingsDocument = new TypedDocumentString(`
     query Listings($filter: PublicPropertyFilter, $page: PageInput) {
   listings(filter: $filter, page: $page) {
@@ -2045,6 +2324,11 @@ export const StorefrontRoutingDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<StorefrontRoutingQuery, StorefrontRoutingQueryVariables>;
+export const StorefrontContentVersionDocument = new TypedDocumentString(`
+    query StorefrontContentVersion {
+  storefrontContentVersion
+}
+    `) as unknown as TypedDocumentString<StorefrontContentVersionQuery, StorefrontContentVersionQueryVariables>;
 export const StorefrontRouteDocument = new TypedDocumentString(`
     query StorefrontRoute {
   storefrontRoute {
@@ -2107,6 +2391,19 @@ export const StorefrontVisualChromeDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<StorefrontVisualChromeQuery, StorefrontVisualChromeQueryVariables>;
+export const StorefrontVisualTemplateDocument = new TypedDocumentString(`
+    query StorefrontVisualTemplate($template: String!) {
+  storefrontVisualTemplate(template: $template) {
+    document
+    theme
+    navigation {
+      label
+      href
+    }
+    data
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontVisualTemplateQuery, StorefrontVisualTemplateQueryVariables>;
 export const StorefrontPagePreviewDocument = new TypedDocumentString(`
     query StorefrontPagePreview($token: String!) {
   storefrontPagePreview(token: $token) {
@@ -2220,6 +2517,21 @@ export const StorefrontProductDocument = new TypedDocumentString(`
     lowStock
   }
 }`) as unknown as TypedDocumentString<StorefrontProductQuery, StorefrontProductQueryVariables>;
+export const StorefrontPricesDocument = new TypedDocumentString(`
+    query StorefrontPrices($variantIds: [ID!]!) {
+  storefrontPrices(variantIds: $variantIds) {
+    variantId
+    currency
+    listPrice
+    price
+    priceListName
+    tiers {
+      minQuantity
+      price
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontPricesQuery, StorefrontPricesQueryVariables>;
 export const StorefrontCategoriesDocument = new TypedDocumentString(`
     query StorefrontCategories {
   storefrontCategories {
@@ -2534,12 +2846,27 @@ export const StorefrontCheckoutOptionsDocument = new TypedDocumentString(`
   }
   storefrontPaymentMethods {
     online
-    bankTransfer
     cashOnDelivery
     cashOnDeliveryCountries
   }
+  storefrontOrdering {
+    acceptingOrders
+    pausedMessage
+    minimumOrderTotal
+    currency
+    returnsEnabled
+    returnWindowDays
+  }
 }
     `) as unknown as TypedDocumentString<StorefrontCheckoutOptionsQuery, StorefrontCheckoutOptionsQueryVariables>;
+export const StoreRegionsDocument = new TypedDocumentString(`
+    query StoreRegions($countryCode: String!) {
+  geoRegions(countryCode: $countryCode) {
+    code
+    name
+  }
+}
+    `) as unknown as TypedDocumentString<StoreRegionsQuery, StoreRegionsQueryVariables>;
 export const CheckoutDocument = new TypedDocumentString(`
     mutation Checkout($input: CheckoutInput!) {
   checkout(input: $input) {
@@ -2552,16 +2879,6 @@ export const CheckoutDocument = new TypedDocumentString(`
       method
       checkoutUrl
       reference
-      bankTransfer {
-        bankName
-        accountName
-        accountNumber
-        amount
-        currency
-        reference
-        instructions
-        expiresAt
-      }
     }
   }
 }
@@ -2717,6 +3034,8 @@ export const CustomerOrderDocument = new TypedDocumentString(`
       countryCode
     }
     lines {
+      id
+      returnableQuantity
       productTitle
       variantTitle
       sku
@@ -2744,21 +3063,39 @@ export const CustomerOrderDocument = new TypedDocumentString(`
       at
     }
     canPay
+    canRequestReturn
+    returnWindowEndsAt
+    returns {
+      returnNumber
+      status
+      createdAt
+      declineReason
+      refundedAmount
+      lines {
+        productTitle
+        variantTitle
+        quantity
+      }
+    }
   }
 }
     `) as unknown as TypedDocumentString<CustomerOrderQuery, CustomerOrderQueryVariables>;
+export const RequestCustomerOrderReturnDocument = new TypedDocumentString(`
+    mutation RequestCustomerOrderReturn($orderNumber: Int!, $input: CustomerReturnInput!) {
+  requestCustomerOrderReturn(orderNumber: $orderNumber, input: $input) {
+    returnNumber
+    status
+  }
+}
+    `) as unknown as TypedDocumentString<RequestCustomerOrderReturnMutation, RequestCustomerOrderReturnMutationVariables>;
 export const ResumeCustomerOrderPaymentDocument = new TypedDocumentString(`
     mutation ResumeCustomerOrderPayment($orderNumber: Int!) {
   resumeCustomerOrderPayment(orderNumber: $orderNumber)
 }
     `) as unknown as TypedDocumentString<ResumeCustomerOrderPaymentMutation, ResumeCustomerOrderPaymentMutationVariables>;
 export const PayCustomerInstalmentDocument = new TypedDocumentString(`
-    mutation PayCustomerInstalment($orderNumber: Int!, $instalmentId: ID!, $paymentMethod: CheckoutPaymentMethod) {
-  payCustomerInstalment(
-    orderNumber: $orderNumber
-    instalmentId: $instalmentId
-    paymentMethod: $paymentMethod
-  )
+    mutation PayCustomerInstalment($orderNumber: Int!, $instalmentId: ID!) {
+  payCustomerInstalment(orderNumber: $orderNumber, instalmentId: $instalmentId)
 }
     `) as unknown as TypedDocumentString<PayCustomerInstalmentMutation, PayCustomerInstalmentMutationVariables>;
 export const ShopperAddressesDocument = new TypedDocumentString(`
@@ -3125,6 +3462,13 @@ export const StorefrontPageDocument = new TypedDocumentString(`
     images {
       ...StorefrontImageFields
     }
+    media {
+      assetId
+      kind
+      url
+      poster
+      alt
+    }
     faq {
       question
       answer
@@ -3467,16 +3811,6 @@ export const CreateBookingDocument = new TypedDocumentString(`
       method
       reference
       checkoutUrl
-      bankTransfer {
-        bankName
-        accountName
-        accountNumber
-        instructions
-        amount
-        currency
-        reference
-        expiresAt
-      }
     }
   }
 }
@@ -3631,23 +3965,13 @@ export const CustomerBookingsDocument = new TypedDocumentString(`
   createdAt
 }`) as unknown as TypedDocumentString<CustomerBookingsQuery, CustomerBookingsQueryVariables>;
 export const PayBookingBalanceDocument = new TypedDocumentString(`
-    mutation PayBookingBalance($token: String!, $paymentMethod: String) {
-  payBookingBalance(token: $token, paymentMethod: $paymentMethod) {
+    mutation PayBookingBalance($token: String!) {
+  payBookingBalance(token: $token) {
     sessionToken
     payment {
       method
       reference
       checkoutUrl
-      bankTransfer {
-        bankName
-        accountName
-        accountNumber
-        instructions
-        amount
-        currency
-        reference
-        expiresAt
-      }
     }
   }
 }
@@ -3656,7 +3980,6 @@ export const StorefrontPaymentMethodsDocument = new TypedDocumentString(`
     query StorefrontPaymentMethods {
   storefrontPaymentMethods {
     online
-    bankTransfer
   }
 }
     `) as unknown as TypedDocumentString<StorefrontPaymentMethodsQuery, StorefrontPaymentMethodsQueryVariables>;

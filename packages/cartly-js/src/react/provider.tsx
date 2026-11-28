@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import {
+  MutationCache,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query"
 
 import { isRetryable } from "../errors"
 import type { GraphQLClient } from "../graphql/client"
@@ -15,8 +19,28 @@ const GraphQLClientContext = React.createContext<GraphQLClient | null>(null)
 const SessionContext = React.createContext<SessionManager | null>(null)
 const AuthContext = React.createContext<AuthApi | null>(null)
 
-export function createQueryClient() {
-  return new QueryClient({
+export interface QueryClientOptions {
+  /**
+   * After any change succeeds, treat everything loaded as out of date: what is
+   * on screen reloads, and the rest reloads when next opened. For dashboards,
+   * where one change can show up on many screens. A mutation that runs
+   * constantly can opt out with `meta: { keepQueries: true }`.
+   */
+  refreshAfterChanges?: boolean
+}
+
+export function createQueryClient(options: QueryClientOptions = {}) {
+  const client: QueryClient = new QueryClient({
+    ...(options.refreshAfterChanges
+      ? {
+          mutationCache: new MutationCache({
+            onSuccess: (_data, _variables, _context, mutation) => {
+              if (mutation.meta?.["keepQueries"] === true) return
+              void client.invalidateQueries()
+            },
+          }),
+        }
+      : {}),
     defaultOptions: {
       queries: {
         staleTime: 30_000,
@@ -29,6 +53,7 @@ export function createQueryClient() {
       },
     },
   })
+  return client
 }
 
 export interface CartlyProviderProps {
@@ -81,6 +106,8 @@ export interface CartlyScopeProps {
   tenantId?: string | null
   /** Shopper-facing hostname for storefront operations. */
   storefrontHost?: string | null
+  /** An SDK store's store ID, in place of storefrontHost (it has no domain in Cartly). */
+  storefrontId?: string | null
   /** Client account for billing and account operations (X-Account-Id). */
   accountId?: string | null
   children: React.ReactNode
@@ -97,13 +124,14 @@ export interface CartlyScopeProps {
 export function CartlyScope({
   tenantId,
   storefrontHost,
+  storefrontId,
   accountId,
   children,
 }: CartlyScopeProps) {
   const parent = useGraphQLClient()
   const scoped = React.useMemo(
-    () => parent.with({ tenantId, storefrontHost, accountId }),
-    [parent, tenantId, storefrontHost, accountId]
+    () => parent.with({ tenantId, storefrontHost, storefrontId, accountId }),
+    [parent, tenantId, storefrontHost, storefrontId, accountId]
   )
   return <GraphQLClientContext value={scoped}>{children}</GraphQLClientContext>
 }

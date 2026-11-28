@@ -10,7 +10,7 @@ const TOKEN_EXPIRED = 4401
 /** What a subscription may be scoped by (the same values as request headers). */
 export type SubscriptionContext = Pick<
   RequestContext,
-  "tenantId" | "storefrontHost" | "conversationToken"
+  "tenantId" | "storefrontHost" | "storefrontId" | "conversationToken"
 >
 
 export interface CartlySubscriptionsOptions {
@@ -90,10 +90,12 @@ export function createCartlySubscriptions(
     const authorization = headers.get(Header.authorization)
     const tenantId = headers.get(Header.tenantId)
     const storefrontHost = headers.get(Header.storefrontHost)
+    const storefrontId = headers.get(Header.storefrontId)
     const conversationToken = headers.get(Header.conversationToken)
     if (authorization) params["authorization"] = authorization
     if (tenantId) params["tenantId"] = tenantId
     if (storefrontHost) params["storefrontHost"] = storefrontHost
+    if (storefrontId) params["storefrontId"] = storefrontId
     if (conversationToken) params["conversationToken"] = conversationToken
     return params
   }

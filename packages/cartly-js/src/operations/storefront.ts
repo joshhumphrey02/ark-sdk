@@ -87,6 +87,27 @@ export const StorefrontProductQuery = graphql(`
   }
 `)
 
+/**
+ * What variants cost the shopper: their price list's price once signed in
+ * (send X-Customer-Token), and the quantity breaks open to them. Checkout
+ * charges the same.
+ */
+export const StorefrontPricesQuery = graphql(`
+  query StorefrontPrices($variantIds: [ID!]!) {
+    storefrontPrices(variantIds: $variantIds) {
+      variantId
+      currency
+      listPrice
+      price
+      priceListName
+      tiers {
+        minQuantity
+        price
+      }
+    }
+  }
+`)
+
 export const StorefrontCategoriesQuery = graphql(`
   query StorefrontCategories {
     storefrontCategories {
@@ -252,9 +273,30 @@ export const StorefrontCheckoutOptionsQuery = graphql(`
     }
     storefrontPaymentMethods {
       online
-      bankTransfer
       cashOnDelivery
       cashOnDeliveryCountries
+    }
+    storefrontOrdering {
+      acceptingOrders
+      pausedMessage
+      minimumOrderTotal
+      currency
+      returnsEnabled
+      returnWindowDays
+    }
+  }
+`)
+
+/**
+ * The states of a country, by name, for the address's state picker. Empty
+ * for a country without a list: take free text. Send the name as
+ * `stateRegion`; tax and cash on delivery match it by name or code.
+ */
+export const StoreRegionsQuery = graphql(`
+  query StoreRegions($countryCode: String!) {
+    geoRegions(countryCode: $countryCode) {
+      code
+      name
     }
   }
 `)
@@ -275,16 +317,6 @@ export const CheckoutMutation = graphql(`
         method
         checkoutUrl
         reference
-        bankTransfer {
-          bankName
-          accountName
-          accountNumber
-          amount
-          currency
-          reference
-          instructions
-          expiresAt
-        }
       }
     }
   }
@@ -473,6 +505,8 @@ export const CustomerOrderQuery = graphql(`
         countryCode
       }
       lines {
+        id
+        returnableQuantity
         productTitle
         variantTitle
         sku
@@ -500,6 +534,38 @@ export const CustomerOrderQuery = graphql(`
         at
       }
       canPay
+      canRequestReturn
+      returnWindowEndsAt
+      returns {
+        returnNumber
+        status
+        createdAt
+        declineReason
+        refundedAmount
+        lines {
+          productTitle
+          variantTitle
+          quantity
+        }
+      }
+    }
+  }
+`)
+
+/**
+ * Asks the store to take back lines of one of the shopper's orders (those
+ * with `returnableQuantity`). The store approves or declines it and emails
+ * the shopper. FORBIDDEN when the store doesn't take returns online,
+ * CONFLICT after its window.
+ */
+export const RequestCustomerOrderReturnMutation = graphql(`
+  mutation RequestCustomerOrderReturn(
+    $orderNumber: Int!
+    $input: CustomerReturnInput!
+  ) {
+    requestCustomerOrderReturn(orderNumber: $orderNumber, input: $input) {
+      returnNumber
+      status
     }
   }
 `)
@@ -524,13 +590,8 @@ export const PayCustomerInstalmentMutation = graphql(`
   mutation PayCustomerInstalment(
     $orderNumber: Int!
     $instalmentId: ID!
-    $paymentMethod: CheckoutPaymentMethod
   ) {
-    payCustomerInstalment(
-      orderNumber: $orderNumber
-      instalmentId: $instalmentId
-      paymentMethod: $paymentMethod
-    )
+    payCustomerInstalment(orderNumber: $orderNumber, instalmentId: $instalmentId)
   }
 `)
 
@@ -925,6 +986,13 @@ export const StorefrontPageQuery = graphql(`
       images {
         ...StorefrontImageFields
       }
+      media {
+        assetId
+        kind
+        url
+        poster
+        alt
+      }
       faq {
         question
         answer
@@ -1270,16 +1338,6 @@ export const CreateBookingMutation = graphql(`
         method
         reference
         checkoutUrl
-        bankTransfer {
-          bankName
-          accountName
-          accountNumber
-          instructions
-          amount
-          currency
-          reference
-          expiresAt
-        }
       }
     }
   }
@@ -1311,23 +1369,13 @@ export const CustomerBookingsQuery = graphql(`
 
 /** Pays the balance of a deposit booking (canPayBalance) through a new payment session. */
 export const PayBookingBalanceMutation = graphql(`
-  mutation PayBookingBalance($token: String!, $paymentMethod: String) {
-    payBookingBalance(token: $token, paymentMethod: $paymentMethod) {
+  mutation PayBookingBalance($token: String!) {
+    payBookingBalance(token: $token) {
       sessionToken
       payment {
         method
         reference
         checkoutUrl
-        bankTransfer {
-          bankName
-          accountName
-          accountNumber
-          instructions
-          amount
-          currency
-          reference
-          expiresAt
-        }
       }
     }
   }
@@ -1338,7 +1386,6 @@ export const StorefrontPaymentMethodsQuery = graphql(`
   query StorefrontPaymentMethods {
     storefrontPaymentMethods {
       online
-      bankTransfer
     }
   }
 `)

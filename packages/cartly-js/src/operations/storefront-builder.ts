@@ -47,6 +47,21 @@ export const StorefrontVisualChromeQuery = graphql(`
   }
 `)
 
+/** A published page template (account, product, collection, category), or null: the store's standard design. */
+export const StorefrontVisualTemplateQuery = graphql(`
+  query StorefrontVisualTemplate($template: String!) {
+    storefrontVisualTemplate(template: $template) {
+      document
+      theme
+      navigation {
+        label
+        href
+      }
+      data
+    }
+  }
+`)
+
 export const StorefrontPagePreviewQuery = graphql(`
   query StorefrontPagePreview($token: String!) {
     storefrontPagePreview(token: $token) {

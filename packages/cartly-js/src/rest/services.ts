@@ -92,6 +92,8 @@ export interface EloraTurnInput {
   page?: string | null
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
 export function createRestServices(options: RestServicesOptions) {
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis)
 
@@ -260,21 +262,35 @@ export function createRestServices(options: RestServicesOptions) {
        * domains) with `?code=` for the store's server to trade with the
        * `customerProviderSignIn` mutation, once, within two minutes.
        */
-      oauthStartUrl(input: {
-        provider: ShopperOAuthProvider
-        storefrontHost: string
-        returnUrl: string
-        /** A path on the store to land on afterwards. */
-        next?: string
-      }): string {
-        const host = normalizeHostname(input.storefrontHost)
-        if (!host)
-          throw new CartlyApiError({
-            code: ErrorCode.INVALID_REQUEST_CONTEXT,
-            message: "Invalid storefrontHost.",
-          })
+      oauthStartUrl(
+        input: {
+          provider: ShopperOAuthProvider
+          returnUrl: string
+          /** A path on the store to land on afterwards. */
+          next?: string
+        } & (
+          | { storefrontHost: string; storefrontId?: never }
+          /** An SDK store (no domain in Cartly): its store ID; returnUrl is on its site address. */
+          | { storefrontId: string; storefrontHost?: never }
+        )
+      ): string {
         const url = new URL(`/api/v1/storefront/oauth/${input.provider}/start`, options.apiOrigin)
-        url.searchParams.set("host", host)
+        if (input.storefrontId !== undefined) {
+          if (!UUID.test(input.storefrontId))
+            throw new CartlyApiError({
+              code: ErrorCode.INVALID_REQUEST_CONTEXT,
+              message: "Invalid storefrontId.",
+            })
+          url.searchParams.set("store", input.storefrontId.toLowerCase())
+        } else {
+          const host = normalizeHostname(input.storefrontHost)
+          if (!host)
+            throw new CartlyApiError({
+              code: ErrorCode.INVALID_REQUEST_CONTEXT,
+              message: "Invalid storefrontHost.",
+            })
+          url.searchParams.set("host", host)
+        }
         url.searchParams.set("return", input.returnUrl)
         if (input.next) url.searchParams.set("next", input.next)
         return url.toString()

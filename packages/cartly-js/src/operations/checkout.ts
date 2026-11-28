@@ -32,15 +32,6 @@ export const PaymentSessionFields = graphql(`
       quantity
       amount
     }
-    bankTransfer {
-      bankName
-      accountName
-      accountNumber
-      instructions
-      reference
-      submittedAt
-      rejectionReason
-    }
     cashOnDeliveryInstructions
   }
 `)
@@ -68,18 +59,6 @@ export const StartPaymentSessionMutation = graphql(`
   mutation StartPaymentSession($token: String!, $method: String!) {
     startPaymentSession(token: $token, method: $method) {
       checkoutUrl
-    }
-  }
-`)
-
-/** The payer reports their bank transfer: evidence only, the business confirms it. */
-export const SubmitBankTransferProofMutation = graphql(`
-  mutation SubmitBankTransferProof(
-    $token: String!
-    $input: BankTransferProofInput!
-  ) {
-    submitBankTransferProof(token: $token, input: $input) {
-      ...PaymentSessionFields
     }
   }
 `)

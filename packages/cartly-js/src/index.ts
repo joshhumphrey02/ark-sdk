@@ -10,6 +10,8 @@ export {
 } from "./context"
 export {
   createGraphQLClient,
+  cartlyPublicApiUrl,
+  cartlyServerApiUrl,
   operationName,
   type FetchInit,
   type GraphQLClient,

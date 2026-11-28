@@ -49,10 +49,11 @@ export function graphQLQueryKey(
     tenantId = null,
     accountId = null,
     storefrontHost = null,
+    storefrontId = null,
   } = client.scope
   return [
     operationName(document),
-    { tenantId, accountId, storefrontHost },
+    { tenantId, accountId, storefrontHost, storefrontId },
     variables ?? null,
   ]
 }

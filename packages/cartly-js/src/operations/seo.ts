@@ -110,6 +110,13 @@ export const StorefrontRoutingQuery = graphql(`
  * uses). The storefront engine serves only ENGINE hosts with it: the store
  * when live, else its "not online" page and draft previews.
  */
+/** Changes whenever anything the store shows changes: what cached reads follow. */
+export const StorefrontContentVersionQuery = graphql(`
+  query StorefrontContentVersion {
+    storefrontContentVersion
+  }
+`)
+
 export const StorefrontRouteQuery = graphql(`
   query StorefrontRoute {
     storefrontRoute {

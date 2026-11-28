@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.1.4
+
+### Added
+
+- `storefrontId` in the request context (`X-Storefront-Id`), `CartlyScope`,
+  subscriptions and React query keys: an SDK store's browser or app code
+  names its store by its store ID, as it has no domain in Cartly. Its server
+  sends `storefrontKey` alone, which names the store by itself.
+- `api.storefront.oauthStartUrl({ storefrontId, ... })` for shopper Google
+  and Apple sign-in at an SDK store.
+- Storefront blog operations (`StorefrontBlogPostsQuery`,
+  `StorefrontBlogPostQuery`, `StorefrontBlogCategoriesQuery`,
+  `StorefrontBlogFeedQuery`).
+- Elora form fill (`EloraFillMutation`, `EloraFillFormsQuery`).
+- `cartlyServerApiUrl()` and `cartlyPublicApiUrl()`: a server may reach
+  Cartly over its private network (`CARTLY_INTERNAL_API_URL`, plain HTTP
+  allowed there); links a browser follows use the public address.
+- `removeSubdomain` and `restoreSubdomain` in the schema.
+
+### Changed
+
+- The schema follows the API (SDK stores get no subdomain and connect no
+  domain; see the API's ADR 0043).
+
+### Removed
+
+- `SubmitBankTransferProofMutation`: the API no longer takes bank transfer
+  proofs (payments go into the business's wallet).
+
 ## 0.1.2
 
 ### Added
