@@ -100,6 +100,7 @@ export const StorefrontRoutingQuery = graphql(`
       canonicalHost
       redirectTo
       selfBuilt
+      forwarding
     }
   }
 `)

@@ -14,6 +14,11 @@ export const PaymentSessionFields = graphql(`
     amount
     currency
     methods
+    channels {
+      key
+      label
+    }
+    channel
     method
     paymentReference
     expiresAt
@@ -33,6 +38,13 @@ export const PaymentSessionFields = graphql(`
       amount
     }
     cashOnDeliveryInstructions
+    bankTransfer {
+      accountNumber
+      accountName
+      bankName
+      amount
+      currency
+    }
   }
 `)
 
@@ -54,10 +66,14 @@ export const RefreshPaymentSessionMutation = graphql(`
   }
 `)
 
-/** Starts paying with one of the session's methods; ONLINE returns the provider page. */
+/** Starts paying with one of the session's methods; ONLINE returns the provider page, opened on `channel` (CARD when omitted). */
 export const StartPaymentSessionMutation = graphql(`
-  mutation StartPaymentSession($token: String!, $method: String!) {
-    startPaymentSession(token: $token, method: $method) {
+  mutation StartPaymentSession(
+    $token: String!
+    $method: String!
+    $channel: String
+  ) {
+    startPaymentSession(token: $token, method: $method, channel: $channel) {
       checkoutUrl
     }
   }

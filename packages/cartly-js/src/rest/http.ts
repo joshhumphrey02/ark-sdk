@@ -17,7 +17,11 @@ export interface RestRequest {
 }
 
 export interface RestTransportOptions {
-  /** API origin, e.g. `https://api.cartly.store` (no path). */
+  /**
+   * API origin, e.g. `https://api.cartly.store`. A path is kept: a
+   * dashboard on a store's address answers its own auth routes at
+   * `https://store.example/admin/api/v1/...`.
+   */
   baseUrl: string
   fetch?: typeof fetch
   timeoutMs?: number
@@ -31,7 +35,8 @@ export function createRestTransport(
 ): RestTransport {
   const fetchImpl = options.fetch ?? globalThis.fetch.bind(globalThis)
   const timeoutMs = options.timeoutMs ?? 15_000
-  const root = new URL("/api/v1", options.baseUrl).toString()
+  const base = new URL(options.baseUrl)
+  const root = `${base.origin}${base.pathname.replace(/\/+$/, "")}/api/v1`
 
   return async function rest<T>(request: RestRequest): Promise<T> {
     const headers = new Headers(request.headers)

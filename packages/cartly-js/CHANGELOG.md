@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0
+
+### Upgrade notes
+
+Deploy the matching Cartly API and migrations before upgrading. The public
+schema no longer includes the account billing queries `accountAddons`,
+`accountUsage`, `extraBusinessOffer` or mutations `buyExtraBusinesses` and
+`cancelAddon`. Check custom operations generated against the earlier schema.
+REST transports now preserve base URL paths. Supply an origin for the API.
+
+### Added
+
+- Configured cart lines, gift components, custom fields, artwork uploads,
+  quotes and recipient allocation. Custom order proof review and shipment
+  tracking are available in the shopper order flow.
+- Merchant operations for product settings, wholesale review, production
+  and dispatch. Account actions include shopper inbox, order push consent,
+  pending order cancellation and closing a store login.
+- Updated payment session channels and transfer details, geography operations,
+  money conversion helpers and an optional separate authentication URL.
+
 ## 0.1.4
 
 ### Added

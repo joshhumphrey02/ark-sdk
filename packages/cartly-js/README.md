@@ -55,6 +55,64 @@ await cart
 to `{ data, errors }` for screens that can render partial data. In Next.js,
 pass cache options per call: `cartly.with({}, { init: { next: { revalidate: 60 } } })`.
 
+## Configured products, gifts and delivery
+
+The following uses the scoped cart above. Fetch the product's
+`StorefrontPurchaseOptionsQuery` first. Render the labels, kinds, choices,
+required flags and fees returned by that store. Only send enabled options.
+Use the current shopper session for every request including the quote.
+
+```ts
+import {
+  CheckoutQuoteQuery,
+  SetConfiguredCartItemMutation,
+} from "@nerdstackgrp/cartly/operations";
+
+const buyer = cart.with({ customerToken });
+const { setConfiguredCartItem } = await buyer.request(SetConfiguredCartItemMutation, {
+  variantId, quantity: 1,
+  selection: {
+    answers: [{ label: "Finish", value: "Matte" }],
+    giftMessage: "Happy birthday!",
+    extras: [extraId],
+    extraQuantities: [{ variantId: extraId, quantity: 2 }],
+  },
+});
+const { checkoutQuote } = await buyer.request(CheckoutQuoteQuery, { input });
+// Display the quote and get confirmation before submitting. Keep this key for retries.
+const attempt = buyer.with({ idempotencyKey: createIdempotencyKey() });
+await attempt.request(CheckoutMutation, {
+  input: { ...input, expectedTotal: checkoutQuote.total },
+});
+```
+
+Group rows by `lineId`. A component already contributes to the total.
+Repeat a selection to set its quantity. Use `RemoveCartLineMutation` to remove
+one configuration. Use distinct references to split identical gifts.
+Each additional delivery takes `{ address, methodId, lineIds }` in
+`input.additionalDeliveries`. Keep at least one line at the primary address.
+On a changed total fetch a new quote and confirm it before starting a new attempt.
+
+For artwork, import `uploadOrderArtwork` from `@nerdstackgrp/cartly/media`.
+Pass `{ rest, storefrontId, customerToken, file }` using the SDK REST transport
+and a JPEG, PNG, WebP or AVIF image up to 10 MB. Pass the returned `artworkId`
+in the selection. Only ready images owned by that shopper are accepted.
+Use a verified account at checkout. Avoid confidential images and proof links
+with sensitive data. Anyone with the media link may be able to view it.
+
+Use `CustomerOrderQuery` to match shipments to lines by `deliveryGroup`.
+Show `workProof` for a line awaiting approval. After explicit approval, call
+`ReviewOrderProofMutation` with `{ itemId, proofUrl }` using the exact displayed
+URL. Include nonempty `feedback` instead to request changes.
+
+For staff, use business-scoped authorisation. Read `MerchantPurchaseOptionsQuery`
+before replacing settings with `SaveMerchantPurchaseOptionsMutation`.
+`DecideWholesaleMutation` approves with an active list ID or declines with null.
+Read `MerchantFulfilmentQuery`, then use `SetWorkStageMutation`,
+`DispatchOrderMutation` and `DeliverRecipientMutation`. Send the group number
+from the order items when dispatching a split delivery. Leave it out on a
+single delivery. Shopper tokens do not authorise staff actions.
+
 ## A signed-in browser app
 
 ```ts

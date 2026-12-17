@@ -176,6 +176,12 @@ type AccessPoint {
   countryCode: String
   description: String
   id: ID!
+
+  """The gallery, in order; the first is the cover."""
+  imageAssetIds: [ID!]!
+
+  """The gallery’s pictures, in order; the first is the cover."""
+  images: [StorefrontImage!]!
   kind: AccessPointKind!
   latitude: Float
 
@@ -193,6 +199,11 @@ input AccessPointInput {
   city: String
   countryCode: String
   description: String
+
+  """
+  READY images of this business, in gallery order, at most 12; the first is the cover. Left out: the gallery stays as it is.
+  """
+  imageAssetIds: [ID!]
   kind: AccessPointKind
   latitude: Float
   listed: Boolean
@@ -242,28 +253,6 @@ type Account {
   name: String!
   status: AccountStatus!
   timezone: String!
-}
-
-"""Something bought on top of the plan (extra businesses)."""
-type AccountAddon {
-  cancelAtPeriodEnd: Boolean!
-  createdAt: DateTime!
-  currency: String!
-  currentPeriodEnd: DateTime
-  entitlementKey: String!
-  id: ID!
-  quantity: Int!
-  status: AccountAddonStatus!
-
-  """Per unit per month."""
-  unitAmount: Decimal!
-}
-
-enum AccountAddonStatus {
-  ACTIVE
-  CANCELLED
-  EXPIRED
-  PENDING_PAYMENT
 }
 
 """
@@ -358,19 +347,10 @@ input AddAccountMemberInput {
   role: AccountRole!
 }
 
-"""
-Redirect to checkoutUrl; the extra businesses apply once the provider confirms payment.
-"""
-type AddonCheckout {
-  addon: AccountAddon!
-  checkoutUrl: String!
-  invoiceId: ID!
-
-  """
-  Cartly Checkout for this payment: open it with paymentSession(token). Null when nothing is due.
-  """
-  paymentSessionToken: String
-  reference: String!
+input AdditionalDeliveryInput {
+  address: ShippingAddressInput!
+  lineIds: [ID!]!
+  methodId: ID!
 }
 
 input AddressInput {
@@ -817,6 +797,11 @@ type Bookable {
   leadMinutes: Int!
 
   """
+  Its category in Cartly’s tree (listingCategories). Set it with listingCategoryKey.
+  """
+  listingCategory: ListingCategory
+
+  """
   NIGHT and SLOT: how many weeks in a row one booking may cover (1: no repeats).
   """
   maxOccurrences: Int!
@@ -911,6 +896,11 @@ input BookableInput {
 
   """Minimum notice in minutes."""
   leadMinutes: Int
+
+  """
+  Its category in Cartly’s tree: a key from listingCategories, SERVICES (or REAL_ESTATE for a short-let unit). Without it, a short-let unit takes its property’s; other services stay in Other.
+  """
+  listingCategoryKey: String
 
   """NIGHT and SLOT: weekly repeats allowed per booking (1–52; 1: none)."""
   maxOccurrences: Int
@@ -1299,6 +1289,11 @@ type Business {
   """Validated business preferences (lowStockThreshold, weekStartsOn, …)."""
   preferences: JSON!
   profile: BusinessProfile
+
+  """
+  What setup still needs before the dashboard opens, in order: build_type (how the storefront is built), classification (its subcategories, up to 3 in each of up to 2 categories), storefront_request (send the website request, when Cartly builds it). Empty once set up.
+  """
+  setupPending: [String!]!
   slug: String!
   status: TenantStatus!
   storefront: Storefront
@@ -1450,6 +1445,19 @@ type BusinessEntitlement {
   unlimited: Boolean!
 }
 
+"""A preview offered to the signed-in person, before they accept."""
+type BusinessHandoverOffer {
+  businessName: String!
+
+  """The address it was offered to."""
+  email: String!
+  expiresAt: DateTime!
+
+  """Whether the signed-in person can claim it (same email)."""
+  forYou: Boolean!
+  websiteUrl: String
+}
+
 input BusinessPreferencesInput {
   autoAcceptViewingRequests: Boolean
   lowStockThreshold: Int
@@ -1469,6 +1477,11 @@ input BusinessPreferencesInput {
   What shoppers are told while orders are paused (at most 300 characters).
   """
   ordersPausedMessage: String
+
+  """
+  Shoppers verify their email before signing in to the store with a password. Off by default: a new shopper is signed in at once (an account joining a customer the store already had still verifies).
+  """
+  requireCustomerEmailVerification: Boolean
 
   """
   For how many days after delivery (or purchase when delivery isn’t recorded) a shopper may ask. Default 14.
@@ -1583,6 +1596,11 @@ type BusinessWallet {
   """Why it FAILED, or a delay while PENDING."""
   lastError: String
   minimumPayout: Decimal!
+
+  """
+  Paid for Cartly Marketplace orders the shoppers haven’t received yet (ADR 0062): in the balance, but not paid out or used for other refunds until each order is released (receipt confirmed, 7 days after delivery, or Cartly decides).
+  """
+  onHold: Decimal!
   payoutAccount: WalletPayoutAccount
   payoutSchedule: WalletPayoutSchedule!
 
@@ -1599,6 +1617,11 @@ type BusinessWallet {
   reserve: Decimal!
   status: WalletStatus!
   suspendedReason: String
+
+  """
+  A move to another provider in progress, or one that failed; null otherwise.
+  """
+  switching: WalletSwitch
 
   """Online payments can be collected into it now."""
   takesPayments: Boolean!
@@ -1670,14 +1693,19 @@ type Cart {
 }
 
 type CartItem {
+  component: Boolean!
+  details: String
+
   """The variant’s picture (e.g. its colour), else the product’s first."""
   imageUrl: String
+  lineId: ID!
   lineTotal: Decimal!
 
   """The product page to link the line to."""
   productSlug: String!
   productTitle: String!
   quantity: Int!
+  selection: JSON
   sku: String!
   unitPrice: Decimal!
   variantId: ID!
@@ -1714,6 +1742,19 @@ type CartPropertyItem {
   """The listing page to link the line to."""
   slug: String!
   title: String!
+}
+
+input CartSelectionInput {
+  answers: [ProductAnswerInput!]
+  artworkId: ID
+  bundle: Boolean
+  extraQuantities: [ExtraQuantityInput!]
+  extras: [ID!]
+  giftMessage: String
+  packaging: ID
+  reference: String
+  service: Boolean
+  text: String
 }
 
 """
@@ -1804,8 +1845,12 @@ enum ChannelConnectionStatus {
   CONNECTED
 }
 
+"""
+Submission to Google (not Google’s review): QUEUED, SYNCED (submitted), ERROR (refused), REMOVED.
+"""
 enum ChannelItemStatus {
   ERROR
+  QUEUED
   REMOVED
   SYNCED
 }
@@ -1903,19 +1948,35 @@ input CheckoutInput {
   acceptsMarketing: Boolean
 
   """
+  Up to four extra delivery destinations. Unassigned cart lines go to the primary address.
+  """
+  additionalDeliveries: [AdditionalDeliveryInput!]
+
+  """
   Where the shopper came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s sales-by-source report only.
   """
   attribution: CheckoutAttributionInput
   couponCode: String
   email: String!
+  expectedTotal: Decimal
   firstName: String
   lastName: String
   note: String
 
+  """
+  With ONLINE: the way to pay on the provider’s form the shopper picked at the store (a key of storefrontPaymentMethods.channels, e.g. USSD). Cartly Checkout then opens on it. Cards when omitted.
+  """
+  paymentChannel: String
+
   """Defaults to ONLINE."""
   paymentMethod: CheckoutPaymentMethod
   phone: String
-  shippingAddress: AddressInput!
+
+  """
+  Required when the chosen method needs a pickup location (storefrontShippingOptions).
+  """
+  pickupLocationId: ID
+  shippingAddress: ShippingAddressInput!
 
   """Required when the cart has products; properties aren’t shipped."""
   shippingMethodId: ID
@@ -1923,7 +1984,7 @@ input CheckoutInput {
 
 type CheckoutPayment {
   """
-  Provider checkout page (online payments); null for cash on delivery or if initialisation must be retried.
+  Provider checkout page (cards); null for a bank transfer, cash on delivery or if initialisation must be retried.
   """
   checkoutUrl: String
   initialized: Boolean!
@@ -1932,9 +1993,10 @@ type CheckoutPayment {
 }
 
 """
-ONLINE: card or bank transfer on Cartly’s checkout, into the business’s wallet. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection.
+ONLINE: pay on Cartly Checkout, by card (or by bank transfer when the store has cards off). BANK_TRANSFER: Cartly Checkout opens on a transfer to the business’s wallet account number. Both go into the wallet, and the shopper may switch to the other when the store offers it. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection.
 """
 enum CheckoutPaymentMethod {
+  BANK_TRANSFER
   CASH_ON_DELIVERY
   ONLINE
 }
@@ -1958,6 +2020,15 @@ type ChosenSubcategory {
   id: ID!
   key: String!
   name: String!
+}
+
+"""The business the client now owns."""
+type ClaimedBusiness {
+  name: String!
+
+  """Open its dashboard with this."""
+  slug: String!
+  tenantId: ID!
 }
 
 input ClientInput {
@@ -2247,7 +2318,7 @@ type CouponFreePeriod {
 }
 
 """
-What a code gives this account. Free periods are redeemed with redeemPromotionCode; discounts are passed to startSubscriptionCheckout.
+What a code gives this business. Free periods are redeemed with redeemPromotionCode; discounts are passed to startSubscriptionCheckout.
 """
 type CouponPreview {
   code: String!
@@ -2277,6 +2348,11 @@ input CreateAccountInput {
 }
 
 input CreateBookingInput {
+  """
+  Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only.
+  """
+  attribution: CheckoutAttributionInput
+
   """The bookable’s slug."""
   bookable: String!
 
@@ -2327,7 +2403,9 @@ input CreateBusinessInput {
   name: String!
   slug: String
 
-  """Legacy: subcategories, all from one category. Prefer categoryId."""
+  """
+  What the business focuses on: 1 to 3 subcategories in each of up to 2 categories, in the order chosen (the first one’s category is its main one). Prefer this to categoryId: setup then has nothing more to ask about it.
+  """
   subcategoryIds: [ID!]
 
   """IANA zone; defaults from the country."""
@@ -2558,6 +2636,7 @@ type CustomerAccountProfile {
   firstName: String
   lastName: String
   phone: String
+  wholesaleStatus: String!
 }
 
 """Communication and order history of one customer."""
@@ -2650,6 +2729,8 @@ type CustomerDetails {
   """Staff labels, lower-case."""
   tags: [String!]!
   unsubscribedAt: DateTime
+  wholesaleRequest: String
+  wholesaleStatus: String!
 }
 
 type CustomerGroup {
@@ -2771,6 +2852,17 @@ scalar DateTime
 Exact decimal number as a string with up to 4 fractional digits, e.g. "1500.50".
 """
 scalar Decimal
+
+"""Delivery time shoppers are told, in days."""
+type DeliveryDays {
+  max: Int!
+  min: Int!
+}
+
+input DeliveryDaysInput {
+  max: Int!
+  min: Int!
+}
 
 """
 A third-party app registered by this account. Businesses connect it through OAuth.
@@ -2968,6 +3060,7 @@ type DiscoverFeaturedBusiness {
   logoUrl: String
   name: String!
   products: [DiscoverProduct!]!
+  slug: String!
   storeUrl: String!
 }
 
@@ -2980,10 +3073,30 @@ enum DiscoverListing {
   LISTED
 }
 
+"""
+A category of Cartly’s product tree (listingCategories) with products on Discover.
+"""
+type DiscoverListingCategory {
+  """1 (top) to 4."""
+  depth: Int!
+
+  """Its parent’s catch-all (“Other”)."""
+  isOther: Boolean!
+  key: String!
+  name: String!
+  parentKey: String
+
+  """Products in it and in the categories under it."""
+  products: Int!
+}
+
 type DiscoverMerchant {
   city: String
   countryCode: String
   name: String!
+
+  """The business’s slug, for discoverStore and the store filter."""
+  slug: String!
 
   """The business’s store, tagged utm_source=cartly_discover."""
   storeUrl: String!
@@ -3010,13 +3123,34 @@ type DiscoverPerformance {
 }
 
 type DiscoverProduct {
+  """
+  Its business sells on Cartly Marketplace: buy it here. Otherwise buy on the store (url).
+  """
+  buyOnCartly: Boolean!
+
+  """
+  That variant’s price before a discount; null when it is not discounted.
+  """
+  compareAtPrice: Decimal
   currency: String!
+
+  """Delivery time its business states, in days."""
+  deliveryDays: DeliveryDays!
+
+  """Held in stock or dropshipped (dropshipped arrives later)."""
+  fulfilment: FulfilmentSource!
   id: ID!
   imageUrl: String!
   merchant: DiscoverMerchant!
 
   """The lowest price of a variant that can be bought now."""
   price: Decimal!
+
+  """Average of its published reviews (1–5, one decimal); null without any."""
+  rating: Float
+
+  """Its published reviews."""
+  reviewCount: Int!
   summary: String
   title: String!
 
@@ -3067,18 +3201,35 @@ input DiscoverSearchInput {
   """A business category key (discoverCategories)."""
   category: String
   city: String
+
+  """A published collection of that business, by its slug (needs store)."""
+  collection: String
   countryCode: String
 
   """Required for price filters (prices compare within one currency)."""
   currency: String
   cursor: String
 
+  """Only products held in stock (IN_STOCK) or only dropshipped ones."""
+  fulfilment: FulfilmentSource
+
   """At most 48."""
   limit: Int
+
+  """
+  A key from listingCategories (or discoverListingCategories): products in that category or any under it.
+  """
+  listingCategory: String
   maxPrice: Decimal
   minPrice: Decimal
+
+  """Only products whose cheapest variant is discounted."""
+  onSale: Boolean
   q: String
   sort: DiscoverSort
+
+  """One business’s products, by its slug."""
+  store: String
 
   """A business subcategory key."""
   subcategory: String
@@ -3110,6 +3261,68 @@ enum DiscoverSort {
   PRICE_ASC
   PRICE_DESC
   RELEVANCE
+}
+
+"""
+A business on Discover: its public profile, brand, rating and collections.
+"""
+type DiscoverStore {
+  """Its store’s social image."""
+  bannerUrl: String
+  city: String
+
+  """Published collections with products in Discover (at most 12)."""
+  collections: [DiscoverStoreCollection!]!
+  countryCode: String
+  description: String
+
+  """Its default: in stock or dropshipped."""
+  fulfilment: FulfilmentSource!
+  logoUrl: String
+  name: String!
+
+  """Products shown in Discover."""
+  products: Int!
+
+  """Average of the published reviews of those products; null without any."""
+  rating: Float
+  reviewCount: Int!
+
+  """It sells on Cartly Marketplace: its products can be bought here."""
+  sellsOnCartly: Boolean!
+  slug: String!
+
+  """The business’s store, tagged utm_source=cartly_discover."""
+  storeUrl: String!
+  tagline: String
+
+  """Null until the business chooses its brand."""
+  theme: DiscoverStoreTheme
+}
+
+type DiscoverStoreCollection {
+  """Its picture, else its first product’s."""
+  imageUrl: String
+
+  """Its products shown in Discover."""
+  products: Int!
+
+  """For the collection filter of discoverProducts."""
+  slug: String!
+  title: String!
+}
+
+"""The colours and fonts a business chose for its store."""
+type DiscoverStoreTheme {
+  accentColor: String
+
+  """Font key (brandingCatalog)."""
+  bodyFont: String!
+
+  """Font key (brandingCatalog)."""
+  headingFont: String!
+  primaryColor: String!
+  secondaryColor: String!
 }
 
 """An event in a discovery list."""
@@ -3210,6 +3423,45 @@ enum DisputeStatus {
   WON
 }
 
+"""
+A distribution channel relevant to this business (others are never listed), and where it stands.
+"""
+type DistributionChannel {
+  """
+  CONSENT (agree once), SELF_SETUP (add a link on the platform), AUTOMATIC, SETTING (a Cartly setting).
+  """
+  activation: String!
+  eligible: Boolean!
+
+  """
+  SELF_SETUP feeds: the link to add on the platform (treat as a password).
+  """
+  feedUrl: String
+
+  """ECOMMERCE, REAL_ESTATE, EVENTS, SERVICES or DISCOVERY."""
+  group: String!
+  ineligibleReason: String
+  key: String!
+
+  """Listings it carries (null when not measured)."""
+  listings: Int
+  method: String!
+  name: String!
+  setupHint: String
+
+  """
+  ACTIVE, SETTING_UP, NEEDS_ATTENTION, PAUSED, OFF, SET_UP_ON_PLATFORM or UNAVAILABLE.
+  """
+  state: String!
+  stateMessage: String!
+  summary: String!
+
+  """
+  Visits it brought in the period (Cartly-measured; null without storefront traffic data).
+  """
+  visits: Int
+}
+
 """A DNS record the business must publish at its DNS provider."""
 type DnsRecordInstruction {
   name: String!
@@ -3246,6 +3498,9 @@ enum DocumentVisibility {
   PUBLIC
 }
 
+"""
+One of the store’s addresses. A store has one (ADR 0057): its Cartly subdomain or a domain of its own (isPrimary), plus at most one domain being connected to replace it and addresses it left that still forward (redirectUntil).
+"""
 type Domain {
   activatedAt: DateTime
   dnsRecords: [DnsRecordInstruction!]!
@@ -3256,6 +3511,11 @@ type Domain {
   id: ID!
   isPrimary: Boolean!
   lastCheckedAt: DateTime
+
+  """
+  An address the store left (DISABLED): it forwards to the store’s address until then, and answers nothing after. Null for every other domain.
+  """
+  redirectUntil: DateTime
 
   """
   PENDING until the edge has issued a certificate (on the first HTTPS visit).
@@ -3428,6 +3688,10 @@ enum DoorSaleTender {
 
 """Something Elora looked up or proposed during a turn."""
 type EloraActivity {
+  """
+  Answers Elora offered to tap (offer_choices): show them as buttons that send the answer as the next message.
+  """
+  choices: [String!]
   detail: String
 
   """The builder should open that page."""
@@ -3449,26 +3713,44 @@ type EloraActivity {
 }
 
 type EloraAllowance {
-  """Its Elora credits for this month, from the plan; null: unlimited."""
+  """
+  Its Elora credits for this credit month, from the plan; null: unlimited; 0 while paused.
+  """
   creditsLimit: Int
 
   """
-  Elora credits this business has used this month (each answer costs credits by its model cost, at least one).
+  Elora credits this business has used this credit month (each answer costs credits by its model cost, at least one).
   """
   creditsUsed: Int!
 
-  """Always true: every business has Elora; credits regulate how much."""
+  """
+  False while the business has no plan in force: Elora is paused, whatever credits are left, until a plan starts or is renewed.
+  """
   enabled: Boolean!
   imagesLimit: Int
   imagesUsed: Int!
 
-  """When the credits renew (the 1st, UTC)."""
+  """
+  When more credits come: a month after the last refill, counted from the day the plan period started, or the plan’s renewal if sooner. A plan past due gets none until it is renewed.
+  """
   periodEnd: DateTime!
+
+  """When this credit month began."""
   periodStart: DateTime!
 
   """Deprecated: always null; Elora is limited by credits."""
   requestsLimit: Int
   requestsUsed: Int!
+}
+
+"""
+The caller’s rating of an answer. Rating sends Cartly the question and the answer, to improve Elora.
+"""
+type EloraAnswerRating {
+  messageId: ID!
+  note: String
+  rating: EloraFeedbackRating!
+  reason: EloraFeedbackReason
 }
 
 """
@@ -3527,6 +3809,22 @@ type EloraConversationSummary {
 enum EloraDecision {
   APPROVE
   REJECT
+}
+
+enum EloraFeedbackRating {
+  DOWN
+  UP
+}
+
+"""
+Why an answer wasn’t good: WRONG, NOT_HELPFUL, DIDNT_DO_IT (didn’t do what was asked), TOO_SLOW, OTHER.
+"""
+enum EloraFeedbackReason {
+  DIDNT_DO_IT
+  NOT_HELPFUL
+  OTHER
+  TOO_SLOW
+  WRONG
 }
 
 """A field of a form Elora fills in."""
@@ -3694,6 +3992,9 @@ type EloraMessage {
   conversationId: ID!
   createdAt: DateTime!
   id: ID!
+
+  """How the caller rated this answer, if they did."""
+  rating: EloraFeedbackRating
   role: EloraMessageRole!
   status: EloraMessageStatus!
 }
@@ -3838,6 +4139,27 @@ type EloraTurn {
 
   """Proposed in this turn; approve or reject each."""
   proposals: [EloraProposal!]!
+}
+
+"""A business Elora works on with you on WhatsApp."""
+type EloraWhatsAppBusiness {
+  id: ID!
+  name: String!
+  slug: String!
+}
+
+type EloraWhatsAppLinkCode {
+  code: String!
+  expiresAt: DateTime!
+
+  """A wa.me link that opens WhatsApp with the message ready."""
+  link: String!
+
+  """Cartly’s number."""
+  number: String!
+
+  """What to send, e.g. "LINK ABCD-EFGH"."""
+  text: String!
 }
 
 type EmailBlock {
@@ -4379,6 +4701,11 @@ type EventDiscoveryConfig {
   name: String!
 
   """
+  What organisations pay per sale on this marketplace, for its pricing page: a rate with an optional minimum and cap per payment method and currency. Empty: nothing. Free tickets and passes pay nothing.
+  """
+  organiserFees: [ServiceFeeRule!]!
+
+  """
   Radii, in km, to offer for "near me". Any radius up to maxRadiusKm is accepted.
   """
   radiusOptionsKm: [Int!]!
@@ -4386,6 +4713,11 @@ type EventDiscoveryConfig {
 
 input EventDiscoveryInput {
   categoryKey: String
+
+  """
+  Events in any of these categories (keys from eventCategories), at most 20.
+  """
+  categoryKeys: [String!]
 
   """Instead of a position: events in this city."""
   city: String
@@ -4561,6 +4893,11 @@ input EventInput {
   listedOnStorefront: Boolean
 
   """
+  Its category in Cartly’s tree: a key from listingCategories(vertical: EVENTS). Without it, setting categoryKey files the event under the tree’s category of that name.
+  """
+  listingCategoryKey: String
+
+  """
   How the coordinates were chosen; IMPORTED when they are sent without it.
   """
   locationSource: LocationSource
@@ -4680,6 +5017,11 @@ type EventRecord {
   """WGS84."""
   latitude: Float
   listedOnStorefront: Boolean!
+
+  """
+  Its category in Cartly’s tree (listingCategories). Set it with listingCategoryKey.
+  """
+  listingCategory: ListingCategory
 
   """How the coordinates were chosen; null without coordinates."""
   locationSource: LocationSource
@@ -5000,11 +5342,9 @@ type ExternalRegistrar {
   url: String!
 }
 
-"""Extra businesses beyond the plan: price per business per month."""
-type ExtraBusinessOffer {
-  currency: String!
-  enabled: Boolean!
-  monthlyAmount: Decimal!
+input ExtraQuantityInput {
+  quantity: Int!
+  variantId: ID!
 }
 
 """Prepaid (positive) or owed (negative) service fees, in minor units."""
@@ -5054,6 +5394,14 @@ enum FulfillmentStatus {
   UNFULFILLED
 }
 
+"""
+IN_STOCK: the business holds it. DROPSHIP: a supplier sends it once ordered (arrives later).
+"""
+enum FulfilmentSource {
+  DROPSHIP
+  IN_STOCK
+}
+
 enum FurnishingStatus {
   FURNISHED
   SEMI_FURNISHED
@@ -5084,6 +5432,53 @@ input GateSaleInput {
   tender: DoorSaleTender!
 }
 
+"""
+A place in Cartly’s hierarchy (docs/LOCATIONS.md, "Areas"). Ids are the same in every environment.
+"""
+type GeoArea {
+  altNames: [String!]!
+
+  """The areas it is in, the country first."""
+  ancestorIds: [ID!]!
+
+  """Countries only, without +."""
+  callingCode: String
+
+  """ISO 3166-2 without the country (RI), or the dataset’s own code."""
+  code: String
+  countryCode: String!
+
+  """Countries only."""
+  currencyCode: String
+  id: ID!
+
+  """Readable stable identity, e.g. NG-RI (Rivers State)."""
+  key: String!
+
+  """
+  What the country calls it: state, lga, ward, city, region, country. Presentation.
+  """
+  kind: String!
+  latitude: Float
+  level: GeoAreaLevel!
+  longitude: Float
+  name: String!
+  parentId: ID
+  postalCodes: [String!]!
+  timezone: String
+}
+
+"""
+How deep an area sits, whatever the country calls it: COUNTRY, REGION (state, province), DISTRICT (Nigeria’s LGAs, counties), LOCALITY (city, town), SUBLOCALITY (ward, neighbourhood).
+"""
+enum GeoAreaLevel {
+  COUNTRY
+  DISTRICT
+  LOCALITY
+  REGION
+  SUBLOCALITY
+}
+
 """A map viewport; west must be less than east."""
 input GeoBoundsInput {
   east: Float!
@@ -5109,6 +5504,13 @@ type GeoRegion {
   """Subdivision code without the country, e.g. LA (Lagos)."""
   code: String!
   name: String!
+}
+
+"""Google’s review of a submitted product."""
+enum GoogleApprovalStatus {
+  APPROVED
+  DISAPPROVED
+  PENDING
 }
 
 type GoogleMerchantItemIssues {
@@ -5139,6 +5541,80 @@ type GoogleMerchantStatus {
 
   """Offers Google refused or disapproved."""
   withIssues: Int!
+}
+
+"""
+Google Shopping run by Cartly (ADR 0051): the business agrees to the terms once and Cartly lists its products from its own Merchant Center. Nothing about Google accounts or credentials.
+"""
+type GoogleShopping {
+  acceptedTermsVersion: String
+  approved: Int!
+
+  """Cartly offers Google Shopping now."""
+  available: Boolean!
+
+  """Never agreed, or the terms changed since."""
+  consentRequired: Boolean!
+  consentedAt: DateTime
+
+  """The business can turn it on (see ineligibleReasons)."""
+  eligible: Boolean!
+
+  """The business takes part (setting up, active or needing attention)."""
+  enabled: Boolean!
+  ineligibleReasons: [String!]!
+  lastSuccessfulSyncAt: DateTime
+  lastSyncAt: DateTime
+
+  """Refused or disapproved: need a change."""
+  needsAttention: Int!
+
+  """Waiting for Google’s review or the next sync."""
+  pending: Int!
+  removed: Int!
+  state: GoogleShoppingState!
+  stateMessage: String!
+
+  """Products (variants) submitted to Google."""
+  submitted: Int!
+
+  """What the business agrees to, point by point."""
+  terms: [String!]!
+
+  """The current terms; pass it to enableGoogleShopping."""
+  termsVersion: String
+}
+
+"""
+One product (variant) in Google Shopping, with what to change in plain words.
+"""
+type GoogleShoppingProduct {
+  """Null until submitted."""
+  approval: GoogleApprovalStatus
+  approvedCountries: [String!]!
+
+  """What to change, most important first."""
+  messages: [String!]!
+  productId: ID!
+  submission: ChannelItemStatus!
+  syncedAt: DateTime!
+  title: String!
+  variantId: ID
+  variantTitle: String
+}
+
+"""
+Where Google Shopping stands for the business, in one word; stateMessage says it in a sentence.
+"""
+enum GoogleShoppingState {
+  ACTIVE
+  BLOCKED
+  NEEDS_ATTENTION
+  NOT_ENABLED
+  PAUSED
+  SETTING_UP
+  TURNED_OFF
+  UNAVAILABLE
 }
 
 enum GroupKind {
@@ -5218,6 +5694,19 @@ type HeldTicket {
   ticketTypeName: String!
 }
 
+type HomepageIndexStatus {
+  checkedAt: DateTime!
+  crawledAt: DateTime
+
+  """Google’s own words, e.g. "Submitted and indexed"."""
+  googleSays: String
+
+  """
+  Google says the home page is in its index (URL Inspection verdict PASS).
+  """
+  indexed: Boolean!
+}
+
 type InstagramConnectStart {
   """
   Open it: Instagram asks the person to allow access, then sends them to /integrations/instagram with a code and the state.
@@ -5274,7 +5763,7 @@ type InteractionSearchTerm {
   term: String!
 }
 
-"""The free introductory period every new client account receives."""
+"""The free introductory period an account’s first business receives."""
 type IntroductoryOffer {
   """False when switched off or its package is not active."""
   available: Boolean!
@@ -5408,6 +5897,15 @@ enum LeaseStatus {
   TERMINATED
 }
 
+input LegacyReviewInput {
+  cashierConfirmed: Boolean!
+  currency: String!
+  lines: [ManualOrderLineInput!]!
+  orderNumber: Int!
+  saleId: ID!
+  soldAt: DateTime!
+}
+
 input LinkAppDeviceInput {
   """
   Which app this is: "cartly" (default) or a marketplace’s own app, e.g. "acessyn". Pushes addressed to an app reach only its devices.
@@ -5425,11 +5923,105 @@ input LinkAppDeviceInput {
   platform: DevicePlatform!
 }
 
+"""
+A category in Cartly’s fixed tree (ADR 0063). Every product, property, event and service is in exactly one; only Cartly staff change the tree.
+"""
+type ListingCategory {
+  """1 (top) to 4."""
+  depth: Int!
+  id: ID!
+
+  """The catch-all ("Other") of its parent, or of the tree at the top."""
+  isOther: Boolean!
+
+  """
+  Dotted path of slugs, starting with the tree: "ecommerce.fashion.women.dresses". Stable; use it in URLs and filters.
+  """
+  key: String!
+  name: String!
+
+  """Null at the top of the tree."""
+  parentId: ID
+
+  """Order among its siblings."""
+  position: Int!
+  slug: String!
+  vertical: ListingVertical!
+}
+
+type ListingRatingCount {
+  count: Int!
+  stars: Int!
+}
+
+"""A review as anyone sees it."""
+type ListingReview {
+  """First name and last initial."""
+  authorName: String!
+  body: String
+  createdAt: DateTime!
+  id: ID!
+
+  """1–5."""
+  rating: Int!
+  repliedAt: DateTime
+
+  """The organiser’s public reply."""
+  reply: String
+  updatedAt: DateTime!
+}
+
+input ListingReviewFilter {
+  accessPointId: ID
+  eventId: ID
+}
+
+input ListingReviewInput {
+  """Up to 2,000 characters; optional."""
+  body: String
+
+  """1–5."""
+  rating: Int!
+}
+
+enum ListingReviewStatus {
+  HIDDEN
+  PUBLISHED
+}
+
+"""Published reviews of a listing and its rating."""
+type ListingReviews {
+  """To one decimal; null with no reviews."""
+  averageRating: Float
+
+  """5 to 1 stars."""
+  distribution: [ListingRatingCount!]!
+  items: [ListingReview!]!
+  pageInfo: PageInfo!
+  reviewCount: Int!
+}
+
+"""One event or one access point."""
+input ListingSubjectInput {
+  accessPointId: ID
+  eventId: ID
+}
+
 enum ListingType {
   LEASE
   RENT
   SALE
   SHORT_LET
+}
+
+"""
+Which of Cartly’s category trees: products (ECOMMERCE), properties (REAL_ESTATE), events (EVENTS) or services (SERVICES).
+"""
+enum ListingVertical {
+  ECOMMERCE
+  EVENTS
+  REAL_ESTATE
+  SERVICES
 }
 
 """
@@ -5503,11 +6095,43 @@ type LowStockItem {
   variantId: ID!
 }
 
+"""A review as the organiser and the marketplace’s staff see it."""
+type ManagedListingReview {
+  accessPointId: ID
+
+  """First name and last initial."""
+  authorName: String!
+  body: String
+  createdAt: DateTime!
+  eventId: ID
+  hiddenReason: String
+  id: ID!
+
+  """1–5."""
+  rating: Int!
+  repliedAt: DateTime
+
+  """The organiser’s public reply."""
+  reply: String
+  status: ListingReviewStatus!
+  updatedAt: DateTime!
+}
+
+type ManagedListingReviewPage {
+  items: [ManagedListingReview!]!
+  pageInfo: PageInfo!
+}
+
 type ManagedProductReview {
   authorName: String!
   body: String!
   createdAt: DateTime!
   id: ID!
+
+  """
+  Photos and videos, in the shopper’s order. Public reads list only those ready to show.
+  """
+  media: [ReviewMedia!]!
   product: ReviewProductRef!
   publishedAt: DateTime
 
@@ -5585,6 +6209,7 @@ input ManualOrderInput {
   firstName: String
   lastName: String
   lines: [ManualOrderLineInput!]!
+  locationId: ID
   note: String
 
   """
@@ -5621,6 +6246,11 @@ input ManualOrderLineInput {
 
 """The money for an unpaid sale recorded in the dashboard."""
 input ManualPaymentInput {
+  """
+  Cash received now. Requires expectedBalance for a partial or split sale.
+  """
+  amount: Decimal
+  expectedBalance: Decimal
   note: String
   tender: ManualTender!
 }
@@ -5640,6 +6270,11 @@ enum MapPositionPrecision {
 
 """How clients draw maps. Public: the same for every client."""
 type MapSettings {
+  """
+  A geocoder is set up: locationSearch also finds streets, estates and venues, and reverseGeocode answers. When false, search finds towns, LGAs and wards only, and the pin’s address is typed by hand.
+  """
+  addressLookupAvailable: Boolean!
+
   """Attribution to show on every map."""
   attribution: String!
 
@@ -5647,9 +6282,9 @@ type MapSettings {
   defaultCountryCode: String!
 
   """
-  Address search and reverse geocoding are set up. When false, offer the map pin and current location only.
+  Always true: locationSearch answers at least states, LGAs, cities and wards.
   """
-  geocodingAvailable: Boolean!
+  geocodingAvailable: Boolean! @deprecated(reason: "Search always answers. Use addressLookupAvailable for streets, venues and reverseGeocode.")
 
   """Renderer: maplibre."""
   renderer: String!
@@ -5730,6 +6365,38 @@ type MarketingContact {
   whatsapp: String
 }
 
+"""An uploaded screen of Cartly’s own dashboard, shown on the home page."""
+type MarketingDashboardView {
+  """Null while the image is processing, or for a video."""
+  imageUrl: String
+  mediaType: MarketingShowcaseMediaType!
+
+  """Null while the video is processing, or for an image."""
+  videoUrl: String
+}
+
+"""
+The home page’s dashboard screens. Null: none uploaded (on the public site, also while processing); the site shows its sample instead.
+"""
+type MarketingDashboardViews {
+  """The phone in the Cartly Business app section."""
+  app: MarketingDashboardView
+  desktop: MarketingDashboardView
+
+  """A client using Elora in their dashboard."""
+  elora: MarketingDashboardView
+
+  """The dashboard’s customer enquiries screen."""
+  enquiries: MarketingDashboardView
+  mobile: MarketingDashboardView
+
+  """The dashboard’s orders screen."""
+  orders: MarketingDashboardView
+
+  """The dashboard’s team screen."""
+  team: MarketingDashboardView
+}
+
 """Marketing email over a period. Counts are Cartly’s own records."""
 type MarketingEmailSummary {
   bounced: Int!
@@ -5776,6 +6443,7 @@ enum MarketingShowcaseMediaType {
 """What Cartly staff set for the marketing site. Public."""
 type MarketingSite {
   contact: MarketingContact!
+  dashboardViews: MarketingDashboardViews!
 
   """Only what is switched on and ready, in the order staff set."""
   showcase: [MarketingShowcaseItem!]!
@@ -5795,6 +6463,85 @@ input MarketplaceAccessPointFilter {
   city: String
   kind: AccessPointKind
   q: String
+}
+
+"""
+A booking the account made on Cartly Marketplace (a series once, by its first time).
+"""
+type MarketplaceBooking {
+  bookableName: String!
+  bookableSlug: String!
+  currency: String
+  endsAt: DateTime!
+  id: ID!
+
+  """
+  Its paid order: myMarketplaceOrder for the payment, confirming and reporting.
+  """
+  orderId: ID
+  quantity: Int!
+  reference: String!
+  startsAt: DateTime!
+  status: BookingStatus!
+  storeName: String!
+  storeSlug: String!
+  total: String
+}
+
+"""A booking on Cartly Marketplace, as the signed-in account (its email)."""
+input MarketplaceBookingInput {
+  """The bookable’s slug."""
+  bookable: String!
+
+  """YYYY-MM-DD."""
+  checkIn: String
+
+  """YYYY-MM-DD."""
+  checkOut: String
+
+  """Paid bookings: a store coupon."""
+  couponCode: String
+  guestName: String!
+  notes: String
+
+  """
+  Weekly repeats, the first included (default 1; at most the bookable’s maxOccurrences).
+  """
+  occurrences: Int
+  phone: String
+
+  """Seats, guests or units (default 1)."""
+  quantity: Int
+
+  """ISO 8601 with offset."""
+  startsAt: String
+}
+
+type MarketplaceBookingPage {
+  items: [MarketplaceBooking!]!
+  pageInfo: PageInfo!
+}
+
+"""
+Checkout of one store’s part of the marketplace cart. The email is the account’s.
+"""
+input MarketplaceCheckoutInput {
+  """Agrees to the store’s news and offers (unticked by default)."""
+  acceptsMarketing: Boolean
+  couponCode: String
+  firstName: String
+  lastName: String
+  note: String
+  paymentChannel: String
+
+  """
+  ONLINE only (the default): Cartly Checkout through the payment gateway, whose channels (card, its bank transfer, USSD…) paymentChannel picks. No transfer to the store’s account number and no cash on delivery on the marketplace.
+  """
+  paymentMethod: CheckoutPaymentMethod
+  phone: String
+  pickupLocationId: ID
+  shippingAddress: ShippingAddressInput!
+  shippingMethodId: ID
 }
 
 """An event on a marketplace, in full."""
@@ -5847,6 +6594,189 @@ type MarketplaceEvent {
 }
 
 """
+A Cartly Marketplace order and its payment, held until the shopper has the order (ADR 0062).
+"""
+type MarketplaceHold {
+  """What was paid."""
+  amount: String!
+  businessName: String!
+  businessSlug: String!
+  currency: String!
+
+  """When the business marked it delivered."""
+  deliveredAt: DateTime
+  heldAt: DateTime
+
+  """What the shopper reported (or the chargeback)."""
+  issueNote: String
+  issueOpenedAt: DateTime
+  orderId: ID!
+  orderNumber: Int!
+  orderStatus: String!
+  receiptConfirmedAt: DateTime
+
+  """When it is released unless a problem is reported first."""
+  releaseDueAt: DateTime
+  releasedAt: DateTime
+  releasedBy: MarketplaceReleaseBy
+  status: MarketplaceHoldStatus!
+}
+
+"""
+Where a Cartly Marketplace order’s money is. UNPAID: not paid. HELD: in the business’s wallet, on hold (can’t be paid out). RELEASED: available in the wallet. REFUNDED: given back in full while on hold.
+"""
+enum MarketplaceHoldStatus {
+  HELD
+  REFUNDED
+  RELEASED
+  UNPAID
+}
+
+"""
+An order the account placed on Cartly Marketplace: the store’s order, with where its payment is.
+"""
+type MarketplaceOrder {
+  amountRefunded: String!
+
+  """confirmMarketplaceReceipt is open."""
+  canConfirmReceipt: Boolean!
+
+  """reportMarketplaceProblem is open."""
+  canReportProblem: Boolean!
+
+  """
+  requestMarketplaceReturn is open: delivered, within 7 days, with items left to send back. Only on myMarketplaceOrder.
+  """
+  canRequestReturn: Boolean!
+  currency: String!
+
+  """
+  When the store marked it delivered (for a booking: when the booked time ends).
+  """
+  deliveredAt: DateTime
+  discountTotal: String!
+  fulfillmentStatus: FulfillmentStatus!
+
+  """HELD: Cartly keeps the payment until the account has the order."""
+  holdStatus: MarketplaceHoldStatus!
+  id: ID!
+  issueOpenedAt: DateTime
+  items: [MarketplaceOrderItem!]!
+  orderNumber: Int!
+  paymentStatus: OrderPaymentStatus!
+  placedAt: DateTime!
+  receiptConfirmedAt: DateTime
+
+  """When the payment goes to the store unless a problem is reported first."""
+  releaseDueAt: DateTime
+
+  """The last day to ask for a return. Only on myMarketplaceOrder."""
+  returnWindowEndsAt: DateTime
+
+  """Returns of this order. Only on myMarketplaceOrder."""
+  returns: [ShopperReturn!]!
+  shippingMethodName: String
+  shippingTotal: String!
+  status: OrderStatus!
+  storeName: String!
+  storeSlug: String!
+  subtotal: String!
+  total: String!
+}
+
+type MarketplaceOrderItem {
+  """Paid and not yet reviewed by the account."""
+  canReview: Boolean!
+  id: ID!
+  lineTotal: String!
+  productId: ID
+  productTitle: String!
+  quantity: Int!
+
+  """
+  How many can still be sent back (0 outside the return window, and for services).
+  """
+  returnableQuantity: Int!
+  unitPrice: String!
+  variantId: ID
+  variantTitle: String
+}
+
+type MarketplaceOrderPage {
+  items: [MarketplaceOrder!]!
+  pageInfo: PageInfo!
+}
+
+"""
+BUYER: the shopper confirmed receipt. AUTO: 7 days after delivery. STAFF: Cartly decided.
+"""
+enum MarketplaceReleaseBy {
+  AUTO
+  BUYER
+  STAFF
+}
+
+"""A business selling on Cartly Marketplace (ADR 0062)."""
+type MarketplaceSeller {
+  """
+  Cartly’s commission per order placed on the marketplace (CARTLY_GATEWAY rules), whatever the business’s plan. Empty: none.
+  """
+  commission: [ServiceFeeRule!]!
+
+  """The version to accept now (the legal pages’ version)."""
+  currentTermsVersion: String!
+  dropshipDays: DeliveryDays!
+
+  """Switched on by the business."""
+  enabled: Boolean!
+  enabledAt: DateTime
+
+  """The default for its products."""
+  fulfilment: FulfilmentSource!
+  inStockDays: DeliveryDays!
+
+  """The issues, to show."""
+  issueTexts: [String!]!
+  issues: [MarketplaceSellerIssue!]!
+
+  """Switched on with nothing in the way: shoppers can buy on Cartly."""
+  selling: Boolean!
+  termsAcceptedAt: DateTime
+
+  """The marketplace terms version accepted."""
+  termsVersion: String
+}
+
+input MarketplaceSellerInput {
+  """
+  currentTermsVersion, sent when the person accepts the marketplace terms.
+  """
+  acceptTermsVersion: String
+  dropshipDays: DeliveryDaysInput
+  enabled: Boolean
+  fulfilment: FulfilmentSource
+  inStockDays: DeliveryDaysInput
+}
+
+"""What keeps a business from selling on Cartly Marketplace."""
+enum MarketplaceSellerIssue {
+  DISCOVER_OFF
+  NO_WALLET
+  STORE_NOT_PUBLISHED
+  TERMS_NOT_ACCEPTED
+}
+
+"""
+The signed-in account’s cart at one store on Cartly Marketplace: checked out on its own.
+"""
+type MarketplaceStoreCart {
+  """Null when the account has no cart there."""
+  cart: Cart
+  storeName: String!
+  storeSlug: String!
+}
+
+"""
 A file stored in the business’s ARK organisation. Upload and delete through REST /api/v1/media.
 """
 type MediaAsset {
@@ -5865,6 +6795,11 @@ type MediaAsset {
   originalFilename: String
   readyAt: DateTime
   status: MediaStatus!
+
+  """
+  A small preview picture (a video’s poster frame); only for READY assets, and null when ARK made none.
+  """
+  thumbnailUrl: String
   width: Int
 }
 
@@ -5942,6 +6877,15 @@ type MerchantItemIssue {
   severity: String!
 }
 
+type MerchantStand {
+  accountName: String!
+  accountNumber: String!
+  bankName: String!
+  currency: String!
+  name: String!
+  url: String!
+}
+
 type MessageAttachment {
   filename: String
   mediaAssetId: ID!
@@ -5981,7 +6925,7 @@ type Mutation {
   addCouponCodes(discountId: ID!, input: CouponCodesInput!): Discount!
 
   """
-  Adds a custom domain and returns the DNS records to publish. Needs the custom-domains plan feature. CONFLICT for an SDK store, which runs on its own hosting and needs no domain in Cartly.
+  Adds a custom domain and returns the DNS records to publish (an SDK store’s: only the TXT record). Once it serves with its certificate it is the store’s address, and the old one forwards for 14 days. Needs the custom-domains plan feature. CONFLICT while another domain is being connected.
   """
   addCustomDomain(hostname: String!): Domain!
   addCustomerAddress(customerId: ID!, input: CustomerAddressInput!): CustomerAddress!
@@ -5999,6 +6943,7 @@ type Mutation {
   Lets a holder in by hand, staff having found their pass (accessPasses, by name, email or reference) when their phone can’t show its code. The same rules as a scan judge it; the attempt is recorded as MANUAL and audited. Needs memberships.scan or an assignment to the access point.
   """
   admitAccessPass(accessPointId: ID!, passId: ID!): AccessScanOutcome!
+  applyForWholesale(request: String!): Boolean!
 
   """
   Accepts a shopper’s request (REQUESTED → OPEN); they’re emailed to send the items.
@@ -6032,12 +6977,17 @@ type Mutation {
   assignPropertyAgent(agentId: ID!, id: ID!, role: String): Property!
 
   """
+  Allocates a verified, attachable TOP_UP to its intended unpaid order. Verify payer and order independently. BAD_REQUEST for a currency or total mismatch. CONFLICT for an unavailable order or receipt.
+  """
+  attachWalletTransfer(entryId: ID!, orderNumber: Int!): Order!
+
+  """
   Approves an authorisation request: connects the app to this business and issues a code.
   """
   authorizeApp(input: AppAuthorizationInput!): AppAuthorizationResult!
 
   """
-  Signed in on Cartly: approve opening a business’s own dashboard. Needs an active membership and a registered dashboard address.
+  Signed in on Cartly: approve opening a business’s own dashboard. Needs an active membership, and a dashboard address registered for the business or `/admin/auth/callback` on its own Cartly-run store.
   """
   authorizeDashboard(
     """The business slug."""
@@ -6060,16 +7010,8 @@ type Mutation {
   beginWhatsAppPhoneLink: WhatsAppPhoneLinkCode!
   beginWhatsAppSignup: WhatsAppSignup!
 
-  """
-  Buys extra businesses until the end of the current paid period (pro rata); renewed with the plan.
-  """
-  buyExtraBusinesses(quantity: Int!): AddonCheckout!
-
   """Stops a pass working. A refund is a separate decision, on its order."""
   cancelAccessPass(id: ID!, reason: String!): AccessPass!
-
-  """Stops renewing an add-on; it applies until its period ends."""
-  cancelAddon(id: ID!): AccountAddon!
 
   """
   Frees the place and emails the guest; `wholeSeries` cancels every open week of a series (required while an unpaid series is paid as one). An unpaid order is cancelled with it; refund a paid one from the order (refundOrder).
@@ -6080,6 +7022,9 @@ type Mutation {
   Cancels the request before development starts. The onboarding fee is not refunded.
   """
   cancelCustomStorefrontRequest(reason: String): CustomStorefrontRequest!
+
+  """Cancel an unpaid storefront product order before it is confirmed."""
+  cancelCustomerOrder(orderNumber: Int!): Boolean!
 
   """
   A scheduled campaign goes back to draft; one being sent stops (what went out stays counted).
@@ -6128,7 +7073,7 @@ type Mutation {
   changePlan(packagePriceId: ID!): PlanChange!
 
   """
-  Moves the business to another Cartly subdomain. CONFLICT when someone else claimed it first, or for an SDK store (it has none).
+  Moves the business to another Cartly subdomain. CONFLICT when someone else claimed it first, while a domain of its own is its address, or for an SDK store (it has none).
   """
   changeSubdomain(subdomain: String!): SubdomainCheck!
 
@@ -6143,6 +7088,11 @@ type Mutation {
   checkInWithAccessCode(checkPoint: String, code: String!, eventId: ID!): AccessCodeCheckIn!
 
   """
+  Checks the website live, as a search engine would: its address, home page, robots.txt, sitemap and IndexNow key file. SDK websites must pass before submission can be turned on.
+  """
+  checkWebsiteForSearch: [WebsiteSetupCheck!]!
+
+  """
   Places the order (reserving stock) and starts payment. Retries with the same Idempotency-Key return the same order.
   """
   checkout(input: CheckoutInput!): CheckoutResult!
@@ -6152,6 +7102,11 @@ type Mutation {
   Deprecated: onboarding no longer asks about domains. Records the choice; harmless.
   """
   chooseOnboardingDomain(choice: DomainChoice!): AccountOnboarding!
+
+  """
+  Client side: the signed-in person (the offer’s email) becomes the owner of the business and its account; Cartly’s staff leave it and it is billed like any business from now on.
+  """
+  claimBusiness(token: String!): ClaimedBusiness!
 
   """
   Forgets everything discovery saved about the account, and switches nearby alerts off.
@@ -6183,6 +7138,11 @@ type Mutation {
   MANUAL confirmation. A paid resource must be paid first. The guest is emailed.
   """
   confirmBooking(id: ID!): BookingRecord!
+
+  """
+  The shopper has their Cartly Marketplace order: its payment goes to the store now. NOT_FOUND for another account’s order.
+  """
+  confirmMarketplaceReceipt(orderId: ID!): MarketplaceHold!
   confirmTotpEnrollment(code: String!): RecoveryCodes!
 
   """
@@ -6196,7 +7156,7 @@ type Mutation {
   connectCustomStorefrontDomain(hostname: String!): Domain!
 
   """
-  Google’s sign-in page; Google sends the browser back to returnTo (a page of this business’s dashboard) with ?googleMerchant=connected|choose-account|no-account|cancelled|error|expired.
+  Reconnects a business’s OWN Merchant Center connected before ADR 0051 (CONFLICT for anyone else: use enableGoogleShopping). Google’s sign-in page; Google sends the browser back to returnTo (a page of this business’s dashboard) with ?googleMerchant=connected|choose-account|no-account|cancelled|error|expired.
   """
   connectGoogleMerchantCenter(returnTo: String!): String!
 
@@ -6269,9 +7229,7 @@ type Mutation {
   createFeeTopUp(input: FeeTopUpInput!): PaymentSessionCreated!
   createInventoryLocation(input: InventoryLocationInput!): InventoryLocation!
 
-  """
-  A session to pay one of the account’s open invoices (send the account as accountId).
-  """
+  """A session to pay one of the business’s open Cartly invoices."""
   createInvoicePaymentSession(invoiceId: ID!, returnUrl: String): PaymentSessionCreated!
   createLease(input: LeaseInput!): Lease!
 
@@ -6294,6 +7252,7 @@ type Mutation {
   Records a return of a paid order’s items (OPEN: waiting for them). Close it when they’re back.
   """
   createOrderReturn(input: CreateOrderReturnInput!, orderId: ID!): OrderReturn!
+  createPickupLocation(input: PickupLocationInput!): PickupLocation!
 
   """Counts against catalog.products.max."""
   createProduct(input: ProductInput!): Product!
@@ -6319,6 +7278,11 @@ type Mutation {
   createSelfBuiltStorefront(siteUrl: String): SelfBuiltStorefrontKey!
   createServiceArea(input: ServiceAreaInput!): ServiceArea!
   createShippingMethod(input: ShippingMethodInput!): ShippingMethod!
+
+  """
+  Adds a price rule to a ZONES method. CONFLICT when another rule prices the same places at the same priority. Returns the method.
+  """
+  createShippingRate(input: ShippingRateInput!, methodId: ID!): ShippingMethod!
 
   """
   Books someone in for staff (Idempotency-Key): the bookable’s hours and capacity apply, its notice period doesn’t. Confirmed at once; the guest is emailed. Amounts are kept for reference; collect them in person.
@@ -6357,7 +7321,15 @@ type Mutation {
   """
   Approves (runs) or rejects a proposal. Only the user it was proposed to can decide; it runs only if they still have permission and the record is unchanged.
   """
-  decideEloraProposal(decision: EloraDecision!, id: ID!): EloraProposal!
+  decideEloraProposal(
+    decision: EloraDecision!
+    id: ID!
+
+    """
+    For a new product, property listing or event: true publishes it (when it can be: a photo or video, a price for a product, a ticket type for an event), false keeps it a draft, whatever was proposed. Null runs the proposal as it is.
+    """
+    publish: Boolean
+  ): EloraProposal!
 
   """Says no to a return, with the reason the customer is emailed."""
   declineOrderReturn(id: ID!, reason: String!): OrderReturn!
@@ -6381,6 +7353,11 @@ type Mutation {
   """
   deleteCategory(id: ID!): Boolean!
   deleteCollection(id: ID!): Boolean!
+
+  """
+  Erase this storefront login and its sessions. The store retains customer and transaction records.
+  """
+  deleteCustomerAccount(confirmEmail: String!): Boolean!
   deleteCustomerAddress(addressId: ID!, customerId: ID!): Boolean!
 
   """CONFLICT while a discount is kept to it."""
@@ -6406,6 +7383,9 @@ type Mutation {
   deleteEventEloraConversation(id: ID!): Boolean!
   deleteExpense(id: ID!): Boolean!
 
+  """Deletes the person’s review; false when there was none."""
+  deleteMyMarketplaceReview(marketplace: String!, subject: ListingSubjectInput!): Boolean!
+
   """Its customers go back to the usual prices (or a list their tags give)."""
   deletePriceList(id: ID!): Boolean!
 
@@ -6421,6 +7401,11 @@ type Mutation {
   deleteProperty(id: ID!): Boolean!
   deleteRole(id: ID!): Boolean!
 
+  """
+  Deletes a sale; its prices stop at once. Orders already placed keep what they paid.
+  """
+  deleteSale(id: ID!): Boolean!
+
   """Archives it: no longer offered; events held there keep it."""
   deleteSavedLocation(id: ID!): Boolean!
   deleteSeoPage(id: ID!): Boolean!
@@ -6429,6 +7414,11 @@ type Mutation {
   deleteSeoRedirect(id: ID!): Boolean!
   deleteServiceArea(id: ID!): Boolean!
   deleteServiceReview(id: ID!): Boolean!
+
+  """
+  Removes a price rule (orders keep a copy of the one they used). Returns the method.
+  """
+  deleteShippingRate(id: ID!): ShippingMethod!
   deleteShopperAddress(id: ID!): Boolean!
 
   """
@@ -6444,6 +7434,12 @@ type Mutation {
   """Deletes a draft that never sent."""
   deleteWhatsAppBroadcast(id: ID!): Boolean!
   deleteWhatsAppTemplate(id: ID!): Boolean!
+  deliverRecipient(deliveryGroup: Int!, id: ID!): Order!
+
+  """
+  Stops taking part: Cartly removes the business’s products from Google. It can be turned on again.
+  """
+  disableGoogleShopping: GoogleShopping!
   disableMfa(input: DisableMfaInput!): Boolean!
 
   """Disconnects an app: its tokens for this business stop working at once."""
@@ -6487,7 +7483,12 @@ type Mutation {
   eloraFillProperty(input: EloraFillInput!): EloraPropertyFill!
 
   """
-  Adds products from a spreadsheet, one per row (at most 200 a call). Rows that fail are reported; the rest are added. Counts against catalog.products.max.
+  The business agrees to the terms (termsVersion from googleShopping) and Cartly starts listing its products. No Google sign-in.
+  """
+  enableGoogleShopping(termsVersion: String!): GoogleShopping!
+
+  """
+  Validates or creates up to 200 products from a spreadsheet. Each product can have multiple variants. Products that fail are reported; the rest are added unless dryRun is set.
   """
   importProducts(input: ProductImportInput!): ProductImportResult!
 
@@ -6514,6 +7515,16 @@ type Mutation {
   markCategoriesGuided: Business!
   markConversationRead(id: ID!): Boolean!
   markNotificationRead(id: ID!): Notification!
+
+  """
+  Books at a store as the account (needs Idempotency-Key). A paid booking returns a payment session for Cartly Checkout; its payment is on hold in the store’s wallet until 7 days after the booked time ends, unless a problem is reported. BOOKING_UNAVAILABLE when it was taken meanwhile.
+  """
+  marketplaceBook(input: MarketplaceBookingInput!, storeSlug: String!): PlacedBooking!
+
+  """
+  Places the order for one store’s part of the cart (needs Idempotency-Key) under the account’s email. Pay through Cartly Checkout with sessionToken; the payment goes to the store’s wallet on hold until the account has the order.
+  """
+  marketplaceCheckout(input: MarketplaceCheckoutInput!, storeSlug: String!): CheckoutResult!
 
   """Publish or reject a review, optionally with a public reply."""
   moderateProductReview(id: ID!, reply: String, status: ReviewStatus!): ManagedProductReview!
@@ -6555,6 +7566,11 @@ type Mutation {
   Pay an unpaid recorded sale online from its invoice: opens Cartly Checkout. PAYMENT_NOT_CONFIGURED without online payments.
   """
   payOrderDocument(token: String!): OrderDocumentPayment!
+
+  """
+  A session to pay the business’s quoted development fee (buildFee INVOICED). Open the checkout with its token.
+  """
+  payStorefrontBuildFee(returnUrl: String): PaymentSessionCreated!
 
   """
   Owner only: propose handing the business to an active member. Re-enter your password.
@@ -6599,7 +7615,23 @@ type Mutation {
   Checks availability with the registrar and fixes a price for a short time.
   """
   quoteDomain(domain: String!): DomainQuote!
+
+  """
+  Rates one of Elora’s answers in this business. Cartly receives the question and the answer with the rating, to improve Elora.
+  """
+  rateEloraAnswer(input: RateEloraAnswerInput!): EloraAnswerRating!
   reactivateMember(membershipId: ID!): Member!
+  readShopperNotification(id: ID!): Boolean!
+
+  """
+  A return Cartly approved on Cartly Marketplace: the items are back. They go back on sale and Cartly refunds the shopper what they paid for them. CONFLICT for a return asked at the store (closeOrderReturn).
+  """
+  receiveMarketplaceReturn(id: ID!, note: String): OrderReturn!
+
+  """
+  Audit a cashier-confirmed match to an existing paid cash order. Never submits the legacy sale.
+  """
+  reconcileLegacyCash(input: LegacyReviewInput!): Boolean!
 
   """
   The guest paid the balance to the business directly; an open online balance payment is cancelled.
@@ -6656,7 +7688,7 @@ type Mutation {
   refundOrder(amount: Decimal!, id: ID!, reason: String!): RefundRequest!
 
   """
-  Always true; the email says what happens next (no account enumeration).
+  Always true (no account enumeration). Then customerLogin with the same email and password signs a new shopper in, unless the store requires email verification (requireCustomerEmailVerification) or the email belongs to a customer the store already had: then a link was emailed. An address that already has an account gets an email saying what to do.
   """
   registerCustomer(email: String!, firstName: String, lastName: String, password: String!): Boolean!
 
@@ -6672,10 +7704,11 @@ type Mutation {
   removeBillingPaymentMethod(id: ID!): Boolean!
   removeBookingBlock(id: ID!): Boolean!
   removeCartItem(variantId: ID!): Cart!
+  removeCartLine(lineId: ID!): Cart!
   removeCartProperty(propertyId: ID!): Cart!
 
   """
-  Stops serving the domain. If it was primary, the platform subdomain (else another live domain) becomes primary. CONFLICT when it is the store’s only address.
+  Stops serving the domain (or forwarding from it). If it was the store’s address, the Cartly subdomain is the address again; an SDK store is left with none.
   """
   removeCustomDomain(id: ID!): [Domain!]!
   removeEventStaff(eventId: ID!, membershipId: ID!): [EventStaffMember!]!
@@ -6692,10 +7725,15 @@ type Mutation {
   removeSelfBuiltStorefront: Boolean!
 
   """
-  Takes the Cartly subdomain down once a domain of the business’s own is live (CUSTOM and SELF_MANAGED stores). Its name stays the business’s; restoreSubdomain brings it back. CONFLICT without a live custom domain, or for an SDK store.
+  Always CONFLICT: the subdomain goes by itself once a domain of the business’s own is live, and forwards to it for 14 days.
   """
-  removeSubdomain: [Domain!]!
+  removeSubdomain: [Domain!]! @deprecated(reason: "A store has one address (ADR 0057): connecting a domain replaces the subdomain.")
   renameEloraConversation(id: ID!, title: String!): Boolean!
+
+  """
+  Pays for the next period of the current plan by hand (its latest price, add-ons included): when past due or suspended, or within 30 days of the renewal. Nothing changes until the provider confirms payment.
+  """
+  renewSubscription(provider: PaymentProvider): PaymentCheckout!
   replyAsCustomer(body: String!): CustomerConversation!
   replyOnWhatsApp(
     """
@@ -6706,6 +7744,16 @@ type Mutation {
     threadId: ID!
   ): WhatsAppMessageView!
   replyToConversation(id: ID!, input: ReplyInput!): ConversationThread!
+
+  """
+  The business’s public reply; null removes it. events.manage for an event’s review, memberships.manage for an access point’s.
+  """
+  replyToListingReview(id: ID!, reply: String): ManagedListingReview!
+
+  """
+  Something is wrong with a Cartly Marketplace order (not arrived, damaged, not as described): its payment stays held until Cartly decides. CONFLICT once the payment has gone to the store.
+  """
+  reportMarketplaceProblem(note: String!, orderId: ID!): MarketplaceHold!
 
   """
   Signs you out everywhere and erases your account after graceDays, unless you sign in again before then. confirmEmail is your sign-in email. Client accounts only you own go with it, with their businesses. CONFLICT while one of those businesses still has a website; FORBIDDEN for Cartly staff. Returns when it will be erased.
@@ -6726,6 +7774,11 @@ type Mutation {
   requestCustomerPasswordReset(email: String!): Boolean!
 
   """
+  Elora says hello on WhatsApp to this number (local Nigerian, or with its country code): you agree that Cartly’s number may message it, until it sends STOP. At most 3 a day.
+  """
+  requestEloraWhatsAppWelcome(phone: String!): MyEloraWhatsApp!
+
+  """
   Emails a confirmation link to the new address; the sign-in email changes once it is opened.
   """
   requestEmailChange(input: RequestEmailChangeInput!): Boolean!
@@ -6734,6 +7787,11 @@ type Mutation {
   A private event’s guest asks for their own code: Cartly emails it, and it works for the event’s accessCodeTtlSeconds from then (once only when accessCodeSingleUse). Always true, whether or not an email goes out, so it reveals nothing.
   """
   requestEventAccessCode(email: String!, slug: String!): Boolean!
+
+  """
+  Asks to return items of a delivered Cartly Marketplace order, within 7 days of delivery (CONFLICT otherwise). Cartly approves or declines it; the payment stays held until it is settled.
+  """
+  requestMarketplaceReturn(input: CustomerReturnInput!, orderId: ID!): ShopperReturnRequest!
 
   """
   Asks the organiser for money back for some tickets of one of the account’s orders (tickets with canRequestRefund). They stay valid until approved.
@@ -6786,6 +7844,11 @@ type Mutation {
   respondToPaymentDispute(id: ID!, input: RespondToDisputeInput!): PaymentDispute!
 
   """
+  A new cart with the items of an order that wasn’t paid (its payment failed, ran out of time or was cancelled, or the shopper left the payment page), from the order’s payment-session token. Null for a paid or cash-on-delivery order, or when nothing from it is still on sale. Send the cart token back as X-Cart-Token.
+  """
+  restoreCart(sessionToken: String!): NewCart
+
+  """
   Owners: puts back a website scheduled for deletion (within the grace period).
   """
   restoreStorefront: StorefrontDeletionResult!
@@ -6796,9 +7859,9 @@ type Mutation {
   restoreStorefrontPageVersion(pageId: ID!, versionId: ID!): StorefrontBuilderPage!
 
   """
-  Brings a removed Cartly subdomain back, under the business’s current name.
+  Always CONFLICT: removing the business’s own domain brings the subdomain back.
   """
-  restoreSubdomain: [Domain!]!
+  restoreSubdomain: [Domain!]! @deprecated(reason: "A store has one address (ADR 0057): removeCustomDomain brings the subdomain back.")
 
   """
   A payment session token for one of the shopper’s unpaid orders, usable on any device (keep it like checkout’s, then open /checkout/pay). CONFLICT when the order can’t be paid now (see canPay).
@@ -6813,6 +7876,19 @@ type Mutation {
   Approves the website ready for review, or asks for changes (say what in `message`).
   """
   reviewCustomStorefront(approve: Boolean!, message: String): CustomStorefrontRequest!
+
+  """
+  Reviews a product of one of the account’s paid orders: the store’s own review, verified, published once the store approves it.
+  """
+  reviewMarketplaceProduct(input: ProductReviewInput!, orderId: ID!, productId: ID!): SubmittedReview!
+
+  """Approve the displayed proof, or send feedback to request changes."""
+  reviewOrderProof(feedback: String, itemId: ID!, proofUrl: String!): Boolean!
+
+  """
+  Approve a pending wholesale buyer with an active list, or decline by omitting the list.
+  """
+  reviewWholesaleRequest(customerId: ID!, priceListId: ID): Boolean!
 
   """Stops the key at once."""
   revokeApiKey(id: ID!): Boolean!
@@ -6892,6 +7968,12 @@ type Mutation {
   """
   saveMarketingAutomation(input: MarketingAutomationInput!, kind: MarketingAutomationKind!): MarketingAutomation!
   savePriceList(input: PriceListInput!): PriceList!
+  saveProductPurchaseOptions(input: PurchaseOptionsInput!, productId: ID!): PurchaseOptions!
+
+  """
+  Creates a sale, or changes one (with `id`). It prices storefronts and checkout from `startsAt` to `endsAt` while active.
+  """
+  saveSale(input: SaleInput!): Sale!
 
   """
   Creates (no id) or updates a page’s SEO. CONFLICT when another page has the path.
@@ -6907,6 +7989,11 @@ type Mutation {
   Saves a new address (without id; at most 20) or replaces one of the shopper’s (with id).
   """
   saveShopperAddress(id: ID, input: CustomerAddressInput!): CustomerAddress!
+
+  """
+  Saves the simple setup: a "Delivery" method priced by area (your LGA or city, the rest of your state, the rest of the country) and a "Pickup" method with a pickup location. Rates added by hand to the same method are kept.
+  """
+  saveSimpleShipping(input: SimpleShippingInput!): ShippingSetup!
 
   """
   Saves the draft (autosave). CONFLICT when baseRevision is no longer current. Never changes the live store.
@@ -6983,6 +8070,9 @@ type Mutation {
     values: [String!]!
   ): WhatsAppMessageView!
 
+  """Who may crawl the website for AI (null: Cartly’s default)."""
+  setAiCrawlerPolicy(policy: String): WebsiteVisibility!
+
   """
   Files a service in SERVICE categories and collections; each list given replaces the current one.
   """
@@ -7010,7 +8100,7 @@ type Mutation {
   setBusinessLogo(assetId: ID): BusinessBrand!
 
   """
-  Sets the business’s subcategories (any number, across categories) and switches on their default capabilities.
+  Sets what the business focuses on: 1 to 3 subcategories in each of up to 2 categories, in the order chosen (the first one’s category is the main one). Switches on their default capabilities and completes setup’s classification step.
   """
   setBusinessSubcategories(subcategoryIds: [ID!]!): [BusinessCapability!]!
 
@@ -7031,6 +8121,7 @@ type Mutation {
   Replaces the collection’s products with these, in this order (at most 500).
   """
   setCollectionProducts(id: ID!, productIds: [ID!]!): CollectionDetails!
+  setConfiguredCartItem(quantity: Int!, selection: CartSelectionInput!, variantId: ID!): Cart!
   setConversationStatus(id: ID!, status: ConversationStatus!): ConversationThread!
   setCouponActive(id: ID!, isActive: Boolean!): Discount!
   setCustomerGroupMembers(add: [ID!], id: ID!, remove: [ID!]): CustomerGroup!
@@ -7059,6 +8150,11 @@ type Mutation {
 
   """ACTIVE (property becomes LET), ENDED or TERMINATED (needs a reason)."""
   setLeaseStatus(id: ID!, reason: String, status: String!): Lease!
+
+  """
+  Sets a product’s quantity in the account’s cart at its store; 0 takes it out. NOT_FOUND when the store doesn’t sell on Cartly Marketplace.
+  """
+  setMarketplaceCartItem(quantity: Int!, storeSlug: String!, variantId: ID!): MarketplaceStoreCart!
   setMemberRoles(membershipId: ID!, roleKeys: [String!]!): Member!
 
   """
@@ -7071,6 +8167,7 @@ type Mutation {
 
   """Replaces the order’s staff labels (at most 20, stored lower-case)."""
   setOrderTags(id: ID!, tags: [String!]!): Order!
+  setOrderWorkStatus(itemId: ID!, proofUrl: String, status: String!): Boolean!
 
   """
   Sets prices on a list (up to 200 at once); a null price takes the variant off it.
@@ -7080,9 +8177,14 @@ type Mutation {
   """Makes a switched-on category the business’s main one."""
   setPrimaryBusinessCategory(key: String!): [BusinessCategorySwitch!]!
 
-  """The canonical hostname for links and redirects. Must be ACTIVE."""
-  setPrimaryDomain(id: ID!): [Domain!]!
+  """CONFLICT unless the domain already is the store’s address."""
+  setPrimaryDomain(id: ID!): [Domain!]! @deprecated(reason: "A store has one address (ADR 0057): a connected domain becomes it once it is live.")
   setProductAttributes(attributes: [ProductAttributeInput!]!, productId: ID!): Product!
+
+  """
+  Marks products in stock or dropshipped (null: the business’s default), at most 200 at a time. Returns how many changed.
+  """
+  setProductFulfilment(fulfilment: FulfilmentSource, productIds: [ID!]!): Int!
 
   """Replaces the product’s media with READY assets of this business."""
   setProductMedia(media: [ProductMediaInput!]!, productId: ID!): Product!
@@ -7118,11 +8220,21 @@ type Mutation {
   """Replaces a variant’s quantity breaks (an empty list removes them)."""
   setQuantityTiers(tiers: [QuantityTierInput!]!, variantId: ID!): [QuantityTier!]!
 
+  """
+  SDK websites only: Cartly submits the website to Google and Bing (and IndexNow) from now on, after checking it; false stops. Websites Cartly builds are always submitted.
+  """
+  setSearchSubmission(enabled: Boolean!): WebsiteVisibility!
+
   """Sets the recovery address and emails it a verification link."""
   setSecondaryEmail(email: String!): Viewer!
 
   """Where the self-built storefront is served (an https origin), or null."""
   setSelfBuiltStorefrontSite(siteUrl: String): SelfBuiltStorefront!
+
+  """
+  Subscribe this signed-in device to order updates. Omit the Expo token to unsubscribe.
+  """
+  setShopperOrderAlerts(expoToken: String): Boolean!
 
   """
   Replaces your sidebar pins in this business (order kept, duplicates dropped).
@@ -7150,8 +8262,18 @@ type Mutation {
   setWhatsAppThread(change: WhatsAppThreadChange!, id: ID!): WhatsAppThreadView!
   shipOrder(id: ID!, input: ShipmentInput): Order!
 
+  """
+  Copies one public HTTPS product image into the business media library. Returns an asset ID for importProducts.
+  """
+  stageProductImportImage(url: String!): ID!
+
   """Writes to a customer; they get an email with a link to reply."""
   startConversation(input: StartConversationInput!): ConversationThread!
+
+  """
+  A code to send from your phone to Cartly’s WhatsApp number (valid 15 minutes), linking the phone to you.
+  """
+  startEloraWhatsAppLink: EloraWhatsAppLinkCode!
 
   """
   Starts or resumes paying the onboarding fee of the business in X-Tenant-Id. Safe to repeat: one fee per business, never charged twice.
@@ -7159,9 +8281,9 @@ type Mutation {
   startOnboardingFeePayment(currency: String!): OnboardingFeeCheckout!
 
   """
-  Starts paying with one of the session’s methods. ONLINE returns the provider checkout; returning from it proves nothing.
+  Starts paying with one of the session’s methods. ONLINE returns the provider checkout, opened on `channel` (one of the session’s channels; CARD when omitted); returning from it proves nothing. BANK_TRANSFER returns no URL: read bankTransfer from the session and show it. The payer may switch between them; whichever is paid pays.
   """
-  startPaymentSession(method: String!, token: String!): PaymentSessionStart!
+  startPaymentSession(channel: String, method: String!, token: String!): PaymentSessionStart!
 
   """
   Starts the builder: theme from the brand, an empty header, home page and footer. Safe to repeat.
@@ -7180,6 +8302,11 @@ type Mutation {
   startTotpEnrollment: TotpEnrollment!
 
   """
+  Stops a move to another provider in progress, or clears one that failed. The wallet is unaffected.
+  """
+  stopWalletSwitch: BusinessWallet!
+
+  """
   Sends the request to Cartly’s team. Nothing is paid first: the team calls the client and quotes the development fee (buildFee). Safe to repeat.
   """
   submitCustomStorefrontRequest(currency: String @deprecated(reason: "Nothing is paid to submit; ignored.")): CustomStorefrontSubmission!
@@ -7188,6 +8315,11 @@ type Mutation {
   Offers a published, public event to a marketplace (e.g. "acessyn"). It shows there once approved.
   """
   submitEventToMarketplace(eventId: ID!, marketplace: String!): [EventDistribution!]!
+
+  """
+  Writes or rewrites the person’s review. Only people with a ticket or pass for it (FORBIDDEN otherwise).
+  """
+  submitMarketplaceReview(input: ListingReviewInput!, marketplace: String!, subject: ListingSubjectInput!): ListingReview!
 
   """
   Signed-in shoppers (X-Customer-Token) only; one review per product, published after the business approves it.
@@ -7219,6 +8351,11 @@ type Mutation {
   suspendMember(membershipId: ID!): Member!
 
   """
+  Moves an ACTIVE wallet to another provider, with no gap in payments: the new account number is issued in the background (switching.status PENDING) while checkout keeps using the current provider; then the wallet moves in one step, keeping its balance, history and payout schedule, and the owner is told. The old account number is retired (money still sent to it is credited). Orders already placed finish with the provider they started on. CONFLICT unless the wallet is ACTIVE.
+  """
+  switchWalletProvider(input: SwitchWalletProviderInput!): BusinessWallet!
+
+  """
   Uploads scans made offline (at most 500 per call), each signed with the scanner’s key. Safe to retry. A ticket another device already admitted comes back DUPLICATE / OFFLINE_CONFLICT; one voided meanwhile, REJECTED.
   """
   syncEventCheckIns(scannerSessionId: ID!, scans: [OfflineScanInput!]!): OfflineSyncResult!
@@ -7227,6 +8364,9 @@ type Mutation {
   Sends changes now instead of at the next scheduled sync (every 3 hours).
   """
   syncGoogleMerchantCenter: Boolean!
+
+  """Sends changes to Google now instead of at the next update."""
+  syncGoogleShopping: Boolean!
 
   """Reads every template and the number’s quality from Meta again."""
   syncWhatsAppTemplates: [WhatsAppTemplateView!]!
@@ -7241,6 +8381,9 @@ type Mutation {
   Call before signing out: this install stops getting the signed-in user’s pushes.
   """
   unlinkAppDevice(deviceId: String!): Boolean!
+
+  """Unlinks your phone from Elora on WhatsApp."""
+  unlinkEloraWhatsApp: Boolean!
   unlinkWhatsAppPhone(userId: ID): Boolean!
 
   """Takes the post off the storefront; it becomes a draft again."""
@@ -7308,6 +8451,11 @@ type Mutation {
   Replaces the whole home page (send all of it). Images must be READY images of this business. Audited.
   """
   updateHomePage(input: StorefrontHomePageInput!): StorefrontHomePage!
+
+  """
+  Switches selling on Cartly Marketplace on or off, accepts its terms, and sets in stock or dropship with delivery times. Switching on needs Discover, a published store, an active wallet and the current terms (CONFLICT otherwise).
+  """
+  updateMarketplaceSeller(input: MarketplaceSellerInput!): MarketplaceSeller!
   updateMyProfile(input: UpdateProfileInput!): Viewer!
 
   """
@@ -7315,6 +8463,9 @@ type Mutation {
   """
   updateNotificationPreferences(preferences: [NotificationPreferenceInput!]!): [NotificationPreference!]!
   updatePaymentSettings(input: PaymentSettingsInput!): PaymentSettings!
+
+  """Pickup locations are switched off (isActive: false), not deleted."""
+  updatePickupLocation(id: ID!, input: PickupLocationInput!): PickupLocation!
   updateProduct(id: ID!, input: ProductInput!): Product!
   updateProductVariant(input: VariantInput!, productId: ID!, variantId: ID!): Product!
   updateProperty(id: ID!, input: PropertyInput!): Property!
@@ -7325,6 +8476,9 @@ type Mutation {
   updateSeoSettings(input: UpdateSeoSettingsInput!): SeoSettings!
   updateServiceArea(id: ID!, input: ServiceAreaInput!): ServiceArea!
   updateShippingMethod(id: ID!, input: ShippingMethodInput!): ShippingMethod!
+
+  """Changes a price rule. Returns the method."""
+  updateShippingRate(id: ID!, input: ShippingRateInput!): ShippingMethod!
 
   """
   Title, path, SEO and menu settings. They apply to the live page at once.
@@ -7409,6 +8563,36 @@ type MyAccount {
   timezone: String!
 }
 
+"""
+Elora on Cartly’s WhatsApp number, for the signed-in client: their linked phone, the business they are working on, and Elora’s hello.
+"""
+type MyEloraWhatsApp {
+  """False until Cartly’s number is set up: hide the feature."""
+  available: Boolean!
+
+  """
+  The business your WhatsApp messages go to now; choose another in the chat with SWITCH.
+  """
+  business: EloraWhatsAppBusiness
+  linkedAt: DateTime
+
+  """Cartly’s number, e.g. +2348…"""
+  number: String
+
+  """Your linked phone, with its country code."""
+  phone: String
+
+  """OPTED_IN, or OPTED_OUT once that number sent STOP."""
+  welcomeConsent: String
+
+  """Why the hello couldn’t be sent."""
+  welcomeError: String
+
+  """The number you asked Elora to say hello to."""
+  welcomePhone: String
+  welcomedAt: DateTime
+}
+
 type MyEventTicket {
   """
   Paid, not used, in no other refund and inside its ticket type’s refund window (any time once the event is cancelled): requestTicketRefund / requestMyTicketRefund.
@@ -7437,6 +8621,17 @@ type MyEventTicket {
 type MyEventTicketPage {
   items: [MyEventTicket!]!
   pageInfo: PageInfo!
+}
+
+type MyListingReview {
+  """
+  The person holds a ticket or pass for it, so may write (or rewrite) a review.
+  """
+  canReview: Boolean!
+
+  """Their review was hidden by the marketplace’s staff."""
+  hidden: Boolean!
+  review: ListingReview
 }
 
 """
@@ -7785,6 +8980,11 @@ type OpenedEventScanner {
 
 type Order {
   amountRefunded: Decimal!
+
+  """
+  Outstanding balance, excluding refunded amounts. Do not collect on cancelled orders.
+  """
+  balanceDue: Decimal!
   cancelledAt: DateTime
 
   """Paid in cash in person: what was handed over (change = this − total)."""
@@ -7806,6 +9006,11 @@ type Order {
   """Later payments of the properties it bought on a plan."""
   instalments: [OrderInstalment!]!
   items: [OrderItem!]!
+
+  """
+  Bought on Cartly Marketplace: where its payment is. Mark it DELIVERED once the shopper has it; the payment follows.
+  """
+  marketplace: OrderMarketplace
   orderNumber: Int!
   paymentStatus: OrderPaymentStatus!
   payments: [OrderPayment!]!
@@ -7825,7 +9030,14 @@ type Order {
   """Recorded on a phone without a connection and sent later."""
   recordedOffline: Boolean!
   refunds: [OrderRefund!]!
+  saleLocationId: ID
+  saleLocationName: String
   shipments: [Shipment!]!
+
+  """
+  How it was fulfilled and priced when placed: method, rate, fee, destination, pickup location. Null for older orders.
+  """
+  shipping: OrderShipping
   shippingAddress: JSON
   shippingMethodName: String
   shippingTotal: Decimal!
@@ -7870,7 +9082,9 @@ enum OrderActivityKind {
 """An order as its invoice or receipt shows it: nothing staff-only."""
 type OrderDocument {
   amountRefunded: Decimal!
+  balanceDue: Decimal!
   business: DocumentBusiness!
+  cashDeposits: Decimal!
 
   """Cash handed over (the change is this less the total)."""
   cashTendered: Decimal
@@ -7959,6 +9173,7 @@ input OrderEditInput {
 input OrderFilter {
   customerId: ID
   from: DateTime
+  locationId: ID
   paymentStatus: OrderPaymentStatus
 
   """Orders with this product in them."""
@@ -7995,6 +9210,9 @@ type OrderInstalment {
 }
 
 type OrderItem {
+  artworkUrl: String
+  deliveryGroup: Int
+  details: String
   id: ID!
   lineTotal: Decimal!
   productTitle: String!
@@ -8008,6 +9226,9 @@ type OrderItem {
   unitPrice: Decimal!
   variantId: ID
   variantTitle: String
+  workFeedback: String
+  workProof: String
+  workStatus: String
 }
 
 input OrderLineChangeInput {
@@ -8016,6 +9237,30 @@ input OrderLineChangeInput {
 
   """The new quantity; 0 removes the line."""
   quantity: Int!
+}
+
+"""
+Bought on Cartly Marketplace: the payment is in the business’s wallet, on hold (not paid out) until the shopper has the order (ADR 0062).
+"""
+type OrderMarketplace {
+  """
+  When the order was marked delivered (for a booking: when the booked time ends).
+  """
+  deliveredAt: DateTime
+  holdStatus: MarketplaceHoldStatus!
+  issueNote: String
+
+  """
+  A problem or return is open: Cartly decides, and the payment stays on hold meanwhile.
+  """
+  issueOpenedAt: DateTime
+  receiptConfirmedAt: DateTime
+
+  """
+  When the payment on hold becomes available, unless the shopper reports a problem first.
+  """
+  releaseDueAt: DateTime
+  releasedAt: DateTime
 }
 
 type OrderPage {
@@ -8097,6 +9342,11 @@ type OrderReturn {
   What the returned items were worth: their price with the order’s discount off and any tax on top added, in proportion. Delivery not included. The refund or exchange credit to suggest.
   """
   value: Decimal!
+
+  """
+  Bought on Cartly Marketplace: Cartly approves or declines it and refunds the shopper; the business confirms the items are back (receiveMarketplaceReturn).
+  """
+  viaMarketplace: Boolean!
 }
 
 type OrderReturnItem {
@@ -8134,6 +9384,58 @@ type OrderReturnRefund {
   amount: Decimal!
   id: ID!
   status: RefundStatus!
+}
+
+"""
+How the order was fulfilled and priced when it was placed. Later shipping changes never alter it. Null for orders placed before it was kept.
+"""
+type OrderShipping {
+  currency: String!
+  destination: OrderShippingDestination!
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+  fee: Decimal!
+  freeReason: ShippingFreeReason
+  method: OrderShippingMethod!
+
+  """Where the shopper collects it, for pickup orders."""
+  pickupLocation: PickupLocationDetails
+  pricedAt: DateTime!
+  rate: OrderShippingRate
+}
+
+type OrderShippingArea {
+  id: ID!
+  kind: String!
+  level: String!
+  name: String!
+}
+
+type OrderShippingDestination {
+  areas: [OrderShippingArea!]!
+  distanceKm: Float
+  point: ShippingPoint
+
+  """ADDRESS: the shopper’s own point; AREA_CENTRE: their area’s centre."""
+  pointSource: String
+}
+
+type OrderShippingMethod {
+  id: ID!
+  kind: ShippingMethodKind!
+  name: String!
+  providerKey: String
+  rateType: ShippingRateType!
+}
+
+type OrderShippingRate {
+  id: ID!
+  matchedAreaId: ID
+
+  """The area of the rate the address matched."""
+  matchedAreaName: String
+  name: String!
+  scope: ShippingRateScope!
 }
 
 """By when the order was placed: NEWEST first (default) or OLDEST."""
@@ -8248,6 +9550,16 @@ type PathViews {
 }
 
 """
+A way to pay on a provider’s own form (CARD, BANK, USSD, QR, APPLE_PAY, GOOGLE_PAY, OPAY; provider-channels.ts).
+"""
+type PaymentChannelOption {
+  key: String!
+
+  """What to call it, e.g. “Apple Pay”."""
+  label: String!
+}
+
+"""
 Redirect the user to checkoutUrl; the subscription activates only when the provider confirms payment.
 """
 type PaymentCheckout {
@@ -8325,6 +9637,22 @@ type PaymentSessionActivity {
   kind: OrderActivityKind!
 }
 
+"""
+Where to send a bank transfer: the business’s own wallet account number (ADR 0045).
+"""
+type PaymentSessionBankTransfer {
+  """The account’s name, as the bank shows it."""
+  accountName: String!
+  accountNumber: String!
+
+  """
+  Send the order total once. The store matches the verified receipt to this order.
+  """
+  amount: String!
+  bankName: String!
+  currency: String!
+}
+
 """Secret, shown once: give it to the checkout page."""
 type PaymentSessionCreated {
   expiresAt: DateTime!
@@ -8363,7 +9691,22 @@ A checkout handle. Amounts, methods and gateway are decided by the server.
 """
 type PaymentSessionView {
   amount: String!
+
+  """
+  Once BANK_TRANSFER is started: the account and the exact amount to send, until expiresAt. The session completes by itself when the money arrives.
+  """
+  bankTransfer: PaymentSessionBankTransfer
   cashOnDeliveryInstructions: String
+
+  """
+  With method ONLINE: the channel it is on (the one the shopper picked at the store, or started last). Open the page on it.
+  """
+  channel: String
+
+  """
+  With ONLINE among methods (orders): the ways to pay on the provider’s form that Cartly offers now (card, USSD, bank, …). List each as its own choice and pass the one picked to startPaymentSession. Empty for invoices (the provider’s form offers its own).
+  """
+  channels: [PaymentChannelOption!]!
   completedAt: DateTime
   currency: String!
   expiresAt: DateTime!
@@ -8383,17 +9726,29 @@ type PaymentSessionView {
 }
 
 """
-How the store takes payment: online through its wallet (`wallet`), and cash on delivery.
+How the store takes payment. Each method has its own switch: cards on the wallet provider’s page, bank transfers to the wallet’s account number (both into the wallet), and cash on delivery.
 """
 type PaymentSettings {
+  """
+  Bank transfers to the wallet’s own account number, allocated to orders by authorized staff after verification (ADR 0061).
+  """
+  bankTransferEnabled: Boolean!
+
+  """Cards, on the page of the provider the wallet uses."""
+  cardPaymentsEnabled: Boolean!
   cashOnDelivery: CashOnDeliverySettings!
 
   """
-  Whether shoppers can pay online now: switched on, the wallet taking payments and the plan including them.
+  Every way to pay on the provider’s form that Cartly offers on the wallet’s provider (staff choose them per gateway), and whether this store takes it: on unless the business turned it off (channelsOff) or cards are off. Empty without a wallet.
+  """
+  channels: [StorePaymentChannel!]!
+
+  """
+  Whether shoppers can pay online now (card or transfer): switched on, the wallet taking payments and the plan including them.
   """
   onlinePaymentsAvailable: Boolean!
 
-  """The business’s own switch for online payments."""
+  """Cards or bank transfers are switched on."""
   onlinePaymentsEnabled: Boolean!
   planIncludesOnlinePayments: Boolean!
 
@@ -8402,9 +9757,25 @@ type PaymentSettings {
 }
 
 input PaymentSettingsInput {
+  """
+  Bank transfers to the wallet’s account number. Needs an active wallet to switch on.
+  """
+  bankTransferEnabled: Boolean
+
+  """
+  Cards on the wallet provider’s page. Needs an active wallet to switch on.
+  """
+  cardPaymentsEnabled: Boolean
   cashOnDelivery: CashOnDeliverySettingsInput
 
-  """Needs an active wallet to switch on."""
+  """
+  The ways to pay on the provider’s form (channels keys) the store doesn’t take: the whole list. New ones Cartly offers start on.
+  """
+  channelsOff: [String!]
+
+  """
+  Switches cards and bank transfers together (older clients); cardPaymentsEnabled and bankTransferEnabled win over it.
+  """
   onlinePaymentsEnabled: Boolean
 }
 
@@ -8421,6 +9792,95 @@ enum PaymentStatus {
 type Permission {
   description: String!
   key: String!
+}
+
+"""A pickup location in the business’s settings."""
+type PickupLocation {
+  addressLine1: String!
+  addressLine2: String
+  area: GeoArea
+
+  """The most precise area it is in."""
+  areaId: ID
+
+  """
+  Where shoppers may choose it; empty: everywhere a pickup method is offered.
+  """
+  availableAreaIds: [ID!]!
+  availableAreas: [GeoArea!]!
+  city: String
+  contactEmail: String
+  contactPhone: String
+  countryCode: String!
+  id: ID!
+  instructions: String
+  isActive: Boolean!
+  latitude: Float
+  longitude: Float
+  name: String!
+  openingHours: String
+  position: Int!
+  postalCode: String
+  stateRegion: String
+}
+
+"""A place shoppers collect orders from, as checkout and orders show it."""
+type PickupLocationDetails {
+  addressLine1: String!
+  addressLine2: String
+  city: String
+  contactEmail: String
+  contactPhone: String
+  countryCode: String!
+  id: ID!
+  instructions: String
+  latitude: Float
+  longitude: Float
+  name: String!
+  openingHours: String
+  postalCode: String
+  stateRegion: String
+}
+
+input PickupLocationInput {
+  addressLine1: String
+  addressLine2: String
+  areaId: ID
+  availableAreaIds: [ID!]
+  city: String
+  contactEmail: String
+  contactPhone: String
+  countryCode: String
+  instructions: String
+  isActive: Boolean
+  latitude: Float
+  longitude: Float
+  name: String
+  openingHours: String
+  postalCode: String
+  stateRegion: String
+}
+
+type PickupLocationOption {
+  addressLine1: String!
+  addressLine2: String
+  city: String
+  contactEmail: String
+  contactPhone: String
+  countryCode: String!
+
+  """
+  From the destination, when both points are known (the destination’s may be its area’s centre).
+  """
+  distanceKm: Float
+  id: ID!
+  instructions: String
+  latitude: Float
+  longitude: Float
+  name: String!
+  openingHours: String
+  postalCode: String
+  stateRegion: String
 }
 
 """
@@ -8524,6 +9984,9 @@ type PlanSubscription {
   cancelAtPeriodEnd: Boolean!
   currentPeriodEnd: DateTime!
   currentPeriodStart: DateTime!
+
+  """When an expired or cancelled plan ended."""
+  endedAt: DateTime
   graceEndsAt: DateTime
   id: ID!
   package: SubscriptionPackageRef!
@@ -8649,12 +10112,22 @@ type Product {
   createdAt: DateTime!
   description: String
 
+  """
+  Held in stock or dropshipped, as shoppers on Cartly Marketplace see it. Null: the business’s default (marketplaceSeller.fulfilment). Set with setProductFulfilment.
+  """
+  fulfilmentSource: FulfilmentSource
+
   """Clothing: male, female or unisex."""
   gender: String
 
   """Google’s product category (id or path), for feeds."""
   googleProductCategory: String
   id: ID!
+
+  """
+  Its category in Cartly’s tree (listingCategories). Set it with listingCategoryKey.
+  """
+  listingCategory: ListingCategory
   media: [ProductMedia!]!
 
   """The options its variants vary by, in order."""
@@ -8672,6 +10145,11 @@ type Product {
   title: String!
   updatedAt: DateTime!
   variants: [ProductVariant!]!
+}
+
+input ProductAnswerInput {
+  label: String!
+  value: String!
 }
 
 input ProductAttributeInput {
@@ -8693,6 +10171,22 @@ enum ProductCondition {
   NEW
   REFURBISHED
   USED
+}
+
+type ProductCustomField {
+  choices: [String!]!
+  fee: Decimal!
+  kind: String!
+  label: String!
+  required: Boolean!
+}
+
+input ProductCustomFieldInput {
+  choices: [String!]
+  fee: Decimal
+  kind: String!
+  label: String!
+  required: Boolean
 }
 
 """
@@ -8752,13 +10246,39 @@ type ProductImportError {
 
   """The row, counting from 1 in this call."""
   row: Int!
+
+  """The affected variant, counting from 1 in this product."""
+  variant: Int
 }
 
-"""At most 200 rows a call; send larger files in parts."""
+"""At most 200 products a call; send larger files in parts."""
 input ProductImportInput {
+  """
+  Check product data and conflicts with the current catalog without creating products.
+  """
+  dryRun: Boolean
+
+  """
+  Total products across the import file for a dry-run plan limit check, when validating a file in several calls.
+  """
+  previewProductCount: Int
+
   """On sale at once (catalog.products.publish); drafts otherwise."""
   publish: Boolean
   rows: [ProductImportRowInput!]!
+}
+
+input ProductImportMediaInput {
+  altText: String
+  mediaAssetId: ID!
+
+  """Zero-based position in variants. Omit for a product image."""
+  variantPosition: Int
+}
+
+input ProductImportOptionInput {
+  name: String!
+  value: String!
 }
 
 type ProductImportResult {
@@ -8775,6 +10295,35 @@ input ProductImportRowInput {
   compareAtPrice: String
   costPrice: String
   description: String
+  media: [ProductImportMediaInput!]
+  options: [ProductImportOptionInput!]
+
+  """An amount, e.g. 4500 or 4,500.00."""
+  price: String!
+
+  """Generated when empty."""
+  sku: String
+
+  """An existing source handle to keep as the product slug."""
+  slug: String
+
+  """Counted stock; empty: not counted."""
+  stock: Int
+  tags: [String!]
+  title: String!
+
+  """
+  When supplied, these replace the flat variant fields. Also pass the first variant price as price for legacy compatibility.
+  """
+  variants: [ProductImportVariantInput!]
+  weightGrams: Int
+}
+
+input ProductImportVariantInput {
+  barcode: String
+  compareAtPrice: String
+  costPrice: String
+  options: [ProductImportOptionInput!]
 
   """An amount, e.g. 4500 or 4,500.00."""
   price: String!
@@ -8784,8 +10333,6 @@ input ProductImportRowInput {
 
   """Counted stock; empty: not counted."""
   stock: Int
-  tags: [String!]
-  title: String!
   weightGrams: Int
 }
 
@@ -8805,6 +10352,11 @@ input ProductInput {
   Google’s product category, its id (e.g. 2271) or path (Apparel & Accessories > Clothing > Dresses).
   """
   googleProductCategory: String
+
+  """
+  Its category in Cartly’s tree: a key from listingCategories(vertical: ECOMMERCE). Products never given one are in its Other.
+  """
+  listingCategoryKey: String
   productType: String
   seoDescription: String
   seoIndexing: SeoIndexing
@@ -8855,6 +10407,11 @@ type ProductReview {
   createdAt: DateTime!
   id: ID!
 
+  """
+  Photos and videos, in the shopper’s order. Public reads list only those ready to show.
+  """
+  media: [ReviewMedia!]!
+
   """1–5."""
   rating: Int!
 
@@ -8870,6 +10427,11 @@ input ProductReviewInput {
   """Defaults to the shopper’s first name and initial."""
   authorName: String
   body: String!
+
+  """
+  At most 6 of the shopper’s own photos and videos, uploaded with POST /api/v1/storefront/reviews/media/uploads, in the order to show them. Shown once the review is published.
+  """
+  mediaIds: [ID!]
   rating: Int!
   title: String
 }
@@ -8905,6 +10467,16 @@ enum ProductStatus {
   ACTIVE
   ARCHIVED
   DRAFT
+}
+
+"""A product the signed-in shopper bought and hasn’t reviewed."""
+type ProductToReview {
+  imageUrl: String
+
+  """When they last bought it."""
+  purchasedAt: DateTime!
+  slug: String!
+  title: String!
 }
 
 type ProductVariant {
@@ -8978,7 +10550,6 @@ type ProfitAndLoss {
 }
 
 type PromotionalGrant {
-  accountId: ID!
   campaignId: ID
   conversionConsentAt: DateTime
 
@@ -8994,6 +10565,9 @@ type PromotionalGrant {
   source: PromotionalGrantSource!
   startsAt: DateTime!
   status: PromotionalGrantStatus!
+
+  """The business."""
+  tenantId: ID!
 }
 
 enum PromotionalGrantSource {
@@ -9051,6 +10625,11 @@ type Property {
   id: ID!
   landAreaSqm: Decimal
   latitude: Float
+
+  """
+  Its category in Cartly’s tree (listingCategories). Set it with listingCategoryKey.
+  """
+  listingCategory: ListingCategory
   listingType: ListingType!
   location: PropertyLocation
 
@@ -9220,6 +10799,11 @@ input PropertyInput {
   furnishing: FurnishingStatus
   landAreaSqm: Decimal
   latitude: Float
+
+  """
+  Its category in Cartly’s tree: a key from listingCategories(vertical: REAL_ESTATE). Properties never given one are in its Other.
+  """
+  listingCategoryKey: String
 
   """Required on create."""
   listingType: ListingType
@@ -9461,6 +11045,9 @@ type PublicAccessPoint {
   countryCode: String
   description: String
   id: ID!
+
+  """Ready pictures, in order; the first is the cover."""
+  images: [StorefrontImage!]!
   kind: AccessPointKind!
   latitude: Float
   longitude: Float
@@ -9478,6 +11065,10 @@ type PublicAccessPointPage {
 }
 
 input PublicEnquiryInput {
+  """
+  Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only.
+  """
+  attribution: CheckoutAttributionInput
   contactEmail: String
   contactName: String!
   contactPhone: String
@@ -9684,6 +11275,10 @@ type PublicTicketType {
 }
 
 input PublicViewingInput {
+  """
+  Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only.
+  """
+  attribution: CheckoutAttributionInput
   contactEmail: String
   contactName: String!
   contactPhone: String
@@ -9699,6 +11294,52 @@ enum PublicationStatus {
   PENDING_REVIEW
   PUBLISHED
   UNPUBLISHED
+}
+
+type PurchaseChoice {
+  price: Decimal!
+  sku: String!
+  slug: String!
+  title: String!
+  variantId: ID!
+}
+
+type PurchaseOptions {
+  artwork: Boolean!
+  bundle: [PurchaseChoice!]!
+  bundlePercent: Int!
+  extras: [PurchaseChoice!]!
+  fee: Decimal!
+  fields: [ProductCustomField!]!
+  giftMessage: Boolean!
+  maxExtraQuantity: Int!
+  offerPercent: Int!
+  offerQuantity: Int!
+  packaging: [PurchaseChoice!]!
+  prompt: String!
+  recommendations: [PurchaseChoice!]!
+  service: Boolean!
+  wholesaleMarkup: Int
+  wholesaleMinimum: Int!
+}
+
+input PurchaseOptionsInput {
+  artwork: Boolean
+  bundle: [String!]
+  bundlePercent: Int
+  extras: [String!]
+  fee: Decimal
+  fields: [ProductCustomFieldInput!]
+  giftMessage: Boolean
+  maxExtraQuantity: Int
+  offerPercent: Int
+  offerQuantity: Int
+  packaging: [String!]
+  prompt: String
+  recommendations: [String!]
+  service: Boolean
+  wholesaleMarkup: Int
+  wholesaleMinimum: Int
 }
 
 """From `minQuantity` on one line, each costs `price`."""
@@ -9741,15 +11382,7 @@ type Query {
 
   """The account named by the X-Account-Id header."""
   account: Account!
-
-  """Pending and active add-ons of the account."""
-  accountAddons: [AccountAddon!]!
   accountMembers: [AccountMember!]!
-
-  """
-  Use of every limited resource against the plan, summed over the account’s businesses.
-  """
-  accountUsage: [UsageItem!]!
   agencies: [Agency!]!
   agentProfiles: [Agent!]!
 
@@ -9826,6 +11459,11 @@ type Query {
   businessDashboard: BusinessDashboard!
 
   """
+  Client side: the preview a claim link offers. NOT_FOUND once used, cancelled or expired.
+  """
+  businessHandoverOffer(token: String!): BusinessHandoverOffer!
+
+  """
   Products, customers, orders, bookings and properties matching q, as far as the business uses them and you may read them.
   """
   businessSearch(perKind: Int, q: String!): BusinessSearchResult!
@@ -9836,6 +11474,11 @@ type Query {
 
   """Whether a Cartly subdomain can be had (advisory; claiming it decides)."""
   checkSubdomain(name: String!): SubdomainCheck!
+
+  """
+  Reprices the cart with delivery, tax and discounts without placing an order. Send its total as expectedTotal at checkout.
+  """
+  checkoutQuote(input: CheckoutInput!): Cart!
   collection(id: ID!): CollectionDetails!
 
   """At most 500, by sort order then title."""
@@ -9894,6 +11537,11 @@ type Query {
   customerPrices(customerId: ID, variantIds: [ID!]!): [VariantPrice!]!
 
   """
+  Signed-in shoppers (X-Customer-Token): products they bought (paid orders) that are still on sale and that they haven’t reviewed, most recently bought first.
+  """
+  customerProductsToReview(limit: Int): [ProductToReview!]!
+
+  """
   Signed-in shoppers (X-Customer-Token): their own reviews at this store, newest first, in any status.
   """
   customerReviews(page: PageInput): ShopperReviewPage!
@@ -9908,6 +11556,7 @@ type Query {
     """Only the members of this customer group."""
     groupId: ID
     page: PageInput
+    pendingWholesale: Boolean
 
     """Search name, email and phone."""
     q: String
@@ -9933,7 +11582,17 @@ type Query {
 
   """Businesses Cartly features, with a few products each."""
   discoverFeatured: [DiscoverFeaturedBusiness!]!
+
+  """
+  Cartly’s product categories (ADR 0063) with products on Discover, parents first, each counting the products in it and under it.
+  """
+  discoverListingCategories: [DiscoverListingCategory!]!
   discoverPerformance(days: Int): DiscoverPerformance!
+
+  """
+  Products Cartly staff picked for the top of Cartly Marketplace’s home page, in order (only those listed now).
+  """
+  discoverPicks: [DiscoverProduct!]!
 
   """Each product, whether Discover shows it, and why not."""
   discoverProductStatus(cursor: String, hiddenOnly: Boolean, limit: Int): DiscoverProductStatusPage!
@@ -9947,8 +11606,16 @@ type Query {
   discoverRelated(limit: Int, productId: ID!): [DiscoverProduct!]!
   discoverSettings: DiscoverSettings!
 
+  """
+  A business on Discover by its slug, for its page there. Null unless it is listed now (and, with category, in that business category).
+  """
+  discoverStore(category: String, slug: String!): DiscoverStore
+
   """Selling and clicked most in the last 7 days."""
   discoverTrending(limit: Int): [DiscoverProduct!]!
+
+  """Channels relevant to this business, with where each stands."""
+  distributionChannels: [DistributionChannel!]!
   domainOrders: [DomainOrder!]!
 
   """
@@ -10046,11 +11713,41 @@ type Query {
   """
   externalRegistrars: [ExternalRegistrar!]!
 
-  """Price of extra businesses beyond the plan; null when not configured."""
-  extraBusinessOffer: ExtraBusinessOffer
-
   """The business’s service-fee balance per currency."""
   feeBalances: [FeeBalance!]!
+
+  """
+  The areas directly inside one, by level then name, for dependent pickers: a country’s states (pass countryCode alone), a Nigerian state’s LGAs and cities, an LGA’s wards. Filter by levels.
+  """
+  geoAreaChildren(
+    """Without parentId: the country’s top level."""
+    countryCode: String
+    levels: [GeoAreaLevel!]
+    parentId: ID
+  ): [GeoArea!]!
+
+  """An area and the areas it is in, the country first. Empty when unknown."""
+  geoAreaPath(id: ID!): [GeoArea!]!
+
+  """
+  Autocomplete: areas whose name, or a word of it, starts with what was typed ("port h" finds Port Harcourt). Broad levels first. At least two characters.
+  """
+  geoAreaSearch(
+    countryCode: String
+    levels: [GeoAreaLevel!]
+
+    """1–50, default 20."""
+    limit: Int
+    query: String!
+
+    """Only inside this area, e.g. a state."""
+    withinId: ID
+  ): [GeoArea!]!
+
+  """
+  Areas by id (at most 200), for showing the names of areas already chosen. Unknown ids are left out.
+  """
+  geoAreas(ids: [ID!]!): [GeoArea!]!
 
   """
   Well-known cities of a state, by name. Not every town: let people type one that’s missing.
@@ -10067,7 +11764,19 @@ type Query {
 
   """Offers Google refused or reported issues for, with Google’s own words."""
   googleMerchantIssues(limit: Int): [GoogleMerchantItemIssues!]!
+
+  """
+  The business’s OWN Merchant Center, for businesses connected before Google Shopping was run by Cartly (ADR 0051).
+  """
   googleMerchantStatus: GoogleMerchantStatus!
+
+  """Google Shopping run by Cartly for this business."""
+  googleShopping: GoogleShopping!
+
+  """
+  Products in Google Shopping with Google’s review in plain words; needsAttentionOnly lists those to fix.
+  """
+  googleShoppingProducts(limit: Int, needsAttentionOnly: Boolean): [GoogleShoppingProduct!]!
 
   """
   Traffic, sales (for a business with orders) and marketing over the last `days` days (7–90), each compared with the period before.
@@ -10089,10 +11798,20 @@ type Query {
   invoices: [Invoice!]!
   leases(propertyId: ID): [Lease!]!
   listing(slug: String!): PublicProperty!
+
+  """
+  Cartly’s category tree for one kind of listing (all four without `vertical`), parents before children. Active categories only.
+  """
+  listingCategories(vertical: ListingVertical): [ListingCategory!]!
+
+  """
+  Reviews of the business’s events (events.read) and access points (memberships.read), hidden ones too, newest first.
+  """
+  listingReviews(filter: ListingReviewFilter, page: PageInput): ManagedListingReviewPage!
   listings(filter: PublicPropertyFilter, page: PageInput): PublicPropertyPage!
 
   """
-  Addresses, streets, landmarks, estates and venues matching the text, best first (results in countryCode, default the platform’s, first). Fewer than 2 characters: empty. GEOCODING_UNAVAILABLE when the geocoder is down: let the merchant place the pin instead.
+  Places matching the text, best first: Cartly’s states, LGAs, cities and wards in countryCode (default the platform’s) named like it (provider `cartly-areas`, at the area’s centre), then addresses, streets, landmarks, estates and venues from the geocoder when one is set up (mapSettings.addressLookupAvailable). Fewer than 2 characters: empty. GEOCODING_UNAVAILABLE only when the geocoder is down and no place matched: let the merchant place the pin instead.
   """
   locationSearch(
     countryCode: String
@@ -10113,7 +11832,7 @@ type Query {
   lowStock: [LowStockItem!]!
 
   """
-  Map style, attribution and whether address search is available. The same for every client.
+  Map style, attribution and what address search can find. The same for every client.
   """
   mapSettings: MapSettings!
 
@@ -10131,6 +11850,21 @@ type Query {
   Listed access points of businesses this marketplace carries an approved event from.
   """
   marketplaceAccessPoints(filter: MarketplaceAccessPointFilter, marketplace: String!, page: PageInput): PublicAccessPointPage!
+  marketplaceBookable(slug: String!, storeSlug: String!): StorefrontBookable!
+
+  """Free nights or slots between two local dates (at most 62 days)."""
+  marketplaceBookableAvailability(from: String!, slug: String!, storeSlug: String!, to: String!): BookableAvailability!
+
+  """What can be booked at a store selling on Cartly Marketplace."""
+  marketplaceBookables(storeSlug: String!): [StorefrontBookable!]!
+
+  """Times and total for a booking, before booking (nothing is held)."""
+  marketplaceBookingQuote(input: BookingRequestInput!, storeSlug: String!): BookingQuote!
+
+  """
+  The account’s cart, store by store, repriced now (empty stores left out).
+  """
+  marketplaceCart: [MarketplaceStoreCart!]!
 
   """One listed event in full; `from` adds the straight-line distance."""
   marketplaceEvent(from: CoordinatesInput, id: ID!, marketplace: String!): MarketplaceEvent!
@@ -10139,11 +11873,30 @@ type Query {
   Directions to a listed event’s venue: distance, travel time, steps and the route’s geometry from the routing provider, plus links for navigation apps.
   """
   marketplaceEventDirections(eventId: ID!, input: DirectionsInput!, marketplace: String!): EventDirections!
+
+  """
+  A product of a store selling on Cartly Marketplace (DiscoverProduct.buyOnCartly), with its variants for setMarketplaceCartItem. NOT_FOUND otherwise.
+  """
+  marketplaceProduct(productId: ID!, storeSlug: String!): StorefrontProduct!
+
+  """A listing’s published reviews, newest first, and its rating."""
+  marketplaceReviews(marketplace: String!, page: PageInput, subject: ListingSubjectInput!): ListingReviews!
+
+  """
+  Selling on Cartly Marketplace: the switch, terms, fulfilment, commission and what is in the way.
+  """
+  marketplaceSeller: MarketplaceSeller!
+
+  """
+  Ways to get the store’s part of the cart to a destination, priced as checkout charges them.
+  """
+  marketplaceShippingOptions(couponCode: String, destination: ShippingDestinationInput!, storeSlug: String!): ShippingQuote!
   mediaAsset(id: ID!): MediaAsset!
   mediaAssets(filter: MediaFilter, page: PageInput): MediaAssetPage!
 
   """Active and suspended members. Bounded by the staff-seat entitlement."""
   members: [Member!]!
+  merchantStand: MerchantStand
 
   """The person’s pending and active passes, from every organiser."""
   myAccessPasses(page: PageInput): MyAccessPassPage!
@@ -10157,11 +11910,24 @@ type Query {
   """The guest’s booking, by the accessToken createBooking returned."""
   myBooking(token: String!): ShopperBooking!
   myConversation: CustomerConversation!
+  myEloraWhatsApp: MyEloraWhatsApp!
 
   """
   Tickets the account holds, from every organiser, with their QR strings.
   """
   myEventTickets(page: PageInput, when: TicketListWhen): MyEventTicketPage!
+
+  """The account’s marketplace bookings, newest first."""
+  myMarketplaceBookings(page: PageInput): MarketplaceBookingPage!
+
+  """One of the account’s marketplace orders. NOT_FOUND for anyone else’s."""
+  myMarketplaceOrder(orderId: ID!): MarketplaceOrder!
+
+  """The account’s marketplace orders from every store, newest first."""
+  myMarketplaceOrders(page: PageInput): MarketplaceOrderPage!
+
+  """The person’s review of a listing, and whether they may write one."""
+  myMarketplaceReview(marketplace: String!, subject: ListingSubjectInput!): MyListingReview!
 
   """
   Your permissions in the business named by X-Tenant-Id, to hide actions you cannot use. The server still checks every operation.
@@ -10256,6 +12022,9 @@ type Query {
   """Every tenant permission a role can grant."""
   permissions: [Permission!]!
 
+  """Where shoppers can collect orders, switched-off ones included."""
+  pickupLocations: [PickupLocation!]!
+
   """
   The cart named by X-Cart-Token repriced with a coupon, before checkout; UNPROCESSABLE when the code isn’t valid for it. Nothing is redeemed.
   """
@@ -10267,9 +12036,14 @@ type Query {
   ): Cart!
 
   """
-  Checks a code for this account without using it. Discounts need the plan price.
+  Checks a code for this business without using it. Discounts need the plan price.
   """
   previewCoupon(code: String!, packagePriceId: ID): CouponPreview!
+
+  """
+  The store’s part of the cart with a coupon, before checkout; UNPROCESSABLE when the code isn’t valid.
+  """
+  previewMarketplaceCoupon(code: String!, storeSlug: String!): MarketplaceStoreCart!
 
   """Who these rules match now, before saving."""
   previewSegment(rules: SegmentRulesInput!): SegmentSize!
@@ -10292,6 +12066,7 @@ type Query {
   """What the feeds list now and what to fix."""
   productFeedStatus: ProductFeedStatus!
   productFeeds: [ProductFeed!]!
+  productPurchaseOptions(productId: ID!): PurchaseOptions!
   productReviews(filter: ReviewFilter, page: PageInput): ManagedProductReviewPage!
 
   """
@@ -10322,6 +12097,7 @@ type Query {
   The public brand of an active business (sign-in pages of its dashboard and storefront).
   """
   publicBusinessBrand(slug: String!): BusinessBrand
+  publicMerchantStand(token: String!): MerchantStand
 
   """A variant’s quantity breaks, everyone’s and each list’s."""
   quantityTiers(variantId: ID!): [QuantityTier!]!
@@ -10343,6 +12119,9 @@ type Query {
   """
   reverseGeocode(language: String, point: CoordinatesInput!): PlaceSuggestion
   roles: [Role!]!
+
+  """Sale campaigns, newest first (at most 200), with where each is now."""
+  sales: [Sale!]!
 
   """Sales over a period of at most a year."""
   salesReport(from: DateTime!, to: DateTime!): SalesReport!
@@ -10396,9 +12175,29 @@ type Query {
   shippingMethods: [ShippingMethod!]!
 
   """
+  What a shopper at this destination would be offered now, priced as checkout would (the settings preview).
+  """
+  shippingPreview(
+    destination: ShippingDestinationInput!
+
+    """Products’ total, for free-from amounts. Default 0."""
+    productSubtotal: Decimal
+  ): ShippingQuote!
+
+  """
+  The simple setup as saved (or not yet), where the business is (from its address when not set up), and Cartly’s starting fees for its currency.
+  """
+  shippingSetup: ShippingSetup!
+
+  """
   The signed-in shopper’s saved addresses at this store, default shipping address first (at most 20).
   """
   shopperAddresses: [CustomerAddress!]!
+
+  """
+  The latest 50 order, refund and return notices for this verified shopper.
+  """
+  shopperNotifications: [ShopperNotification!]!
   stockLevels(variantId: ID!): StockLevels!
   stockMovements(page: PageInput, variantId: ID!): StockMovementPage!
 
@@ -10461,7 +12260,16 @@ type Query {
   storefrontDeletion: StorefrontDeletionInfo
 
   """
-  The platform subdomain (while it is live; an SDK store has none) and any custom domains.
+  Address pickers: the places one level inside another that the store delivers to (pass countryCode alone for its states, then a parentId for a state’s LGAs and cities, or an LGA’s wards). A place is listed when a delivery method delivers there or somewhere inside it; a store that only offers pickup, or has no delivery set up, lists every place.
+  """
+  storefrontDeliveryAreas(
+    """Without parentId: the country’s top level."""
+    countryCode: String
+    parentId: ID
+  ): [GeoArea!]!
+
+  """
+  The store’s address (isPrimary), a domain being connected to replace it, and addresses it left that still forward. An SDK store has no Cartly subdomain.
   """
   storefrontDomains: [Domain!]!
 
@@ -10554,6 +12362,7 @@ type Query {
   Contact details, address, opening hours and social links for the header, footer and contact page.
   """
   storefrontProfile: StorefrontProfile!
+  storefrontPurchaseOptions(productId: ID!): PurchaseOptions!
 
   """
   The store’s average rating and review counts (for a hero badge or the reviews page).
@@ -10602,6 +12411,11 @@ type Query {
   storefrontRoute: StorefrontRoute!
 
   """
+  The sales running now (name, amount off, scope, end), for banners and countdowns. Products they cover already show their sale prices.
+  """
+  storefrontSales: [StorefrontSale!]!
+
+  """
   Title, description, canonical URL, robots, Open Graph, X card and JSON-LD for one page. NOT_FOUND for anything not public.
   """
   storefrontSeo(input: SeoDocumentInput!): SeoDocument!
@@ -10612,6 +12426,15 @@ type Query {
   """A service’s published reviews, newest first, with its rating summary."""
   storefrontServiceReviews(page: PageInput, slug: String!): ServiceReviews!
   storefrontShippingMethods: [ShippingMethod!]!
+
+  """
+  The ways to get the cart (X-Cart-Token, optional) to a destination, each priced exactly as checkout will charge it. Only methods that deliver there; pickup options list the locations offered there.
+  """
+  storefrontShippingOptions(
+    """A coupon giving free delivery makes delivery free here too."""
+    couponCode: String
+    destination: ShippingDestinationInput!
+  ): ShippingQuote!
 
   """
   Shopper sign-in methods Cartly has switched on besides email and password: "google", "apple". Start one at GET /api/v1/storefront/oauth/{provider}/start.
@@ -10659,9 +12482,7 @@ type Query {
   ticketOrders(filter: BusinessTicketOrderFilter, page: PageInput): StaffTicketOrderPage!
   unreadNotificationCount(tenantId: ID): Int!
 
-  """
-  Use of every limited resource against the account’s plan, summed over all its businesses (business view).
-  """
+  """The business’s use of every limited resource against its plan."""
   usage: [UsageItem!]!
 
   """
@@ -10671,6 +12492,12 @@ type Query {
 
   """Calendar view, at most 500, earliest first."""
   viewings(filter: ViewingFilter): [Viewing!]!
+
+  """What to fix or try, from the business’s own data."""
+  visibilityIssues: [VisibilityIssue!]!
+  visibilityListings(limit: Int, needsAttentionOnly: Boolean): VisibilityListings!
+  visibilityOverview(days: Int): VisibilityOverview!
+  visibilityPerformance(days: Int): VisibilityPerformance!
 
   """Null until the business opens its wallet."""
   wallet: BusinessWallet
@@ -10682,7 +12509,14 @@ type Query {
 
   """Banks a payout can go to with this provider."""
   walletBanks(provider: PaymentProvider!): [WalletBank!]!
-  walletEntries(page: PageInput): WalletEntryPage!
+  walletEntries(
+    page: PageInput
+
+    """
+    Only positive deposits not yet allocated to an order, across all history.
+    """
+    reviewOnly: Boolean
+  ): WalletEntryPage!
 
   """The owner’s details to fill the wallet form with. Owner only."""
   walletHolderDefaults: WalletHolderDefaults!
@@ -10714,6 +12548,11 @@ type Query {
   The pages of the custom or self-built storefront of this business, in its order, each with its content page; empty without one (or when it declares none).
   """
   websitePages: [WebsitePage!]!
+
+  """
+  Search engines and AI assistants: where the website stands and what to improve.
+  """
+  websiteVisibility(days: Int): WebsiteVisibility!
   whatsappAgentSettings: WhatsAppAgentSettingsView!
   whatsappBroadcast(id: ID!): WhatsAppBroadcast!
 
@@ -10741,6 +12580,18 @@ type Query {
 type RateAttribution {
   label: String!
   url: String!
+}
+
+input RateEloraAnswerInput {
+  """One of Elora’s answers in the caller’s own conversation."""
+  messageId: ID!
+
+  """At most 500 characters."""
+  note: String
+  rating: EloraFeedbackRating!
+
+  """Only with DOWN."""
+  reason: EloraFeedbackReason
 }
 
 type RatingCount {
@@ -10927,6 +12778,22 @@ input ReviewFilter {
   status: ReviewStatus
 }
 
+"""A photo or video the shopper put on their review."""
+type ReviewMedia {
+  id: ID!
+
+  """IMAGE or VIDEO."""
+  kind: MediaKind!
+
+  """A video’s poster frame, or an image’s small copy, once made."""
+  posterUrl: String
+
+  """
+  Null while it is still being processed (only the author and the business see those).
+  """
+  url: String
+}
+
 type ReviewProductRef {
   id: ID!
   slug: String!
@@ -10974,6 +12841,35 @@ type RouteStepType {
   name: String
 }
 
+"""
+A sale campaign: an amount off what it names, between its start and end. Storefronts show it and checkout charges it; no price is rewritten.
+"""
+type Sale {
+  """Off: paused, whatever the dates."""
+  active: Boolean!
+  appliesTo: SaleScope!
+  createdAt: DateTime!
+  currency: String
+  endsAt: DateTime
+  id: ID!
+  name: String!
+  startsAt: DateTime!
+
+  """Where it is now, from `active` and the dates."""
+  status: SaleStatus!
+
+  """
+  The products, categories or collections `appliesTo` names; empty for EVERYTHING.
+  """
+  targetIds: [ID!]!
+  type: SaleType!
+
+  """
+  PERCENTAGE: percent off (1–90). FIXED_AMOUNT: off each item, in `currency`.
+  """
+  value: Decimal!
+}
+
 """Where a sale staff recorded happened."""
 enum SaleChannel {
   FACEBOOK
@@ -10983,6 +12879,48 @@ enum SaleChannel {
   PHONE
   TIKTOK
   WHATSAPP
+}
+
+input SaleInput {
+  active: Boolean
+
+  """Default EVERYTHING."""
+  appliesTo: SaleScope
+
+  """FIXED_AMOUNT: the currency (default the store’s)."""
+  currency: String
+
+  """ISO-8601; null: until switched off."""
+  endsAt: String
+
+  """Changes that sale; without it a new one is made."""
+  id: ID
+  name: String!
+
+  """ISO-8601; default now."""
+  startsAt: String
+  targetIds: [ID!]
+  type: SaleType!
+  value: Decimal!
+}
+
+enum SaleScope {
+  CATEGORIES
+  COLLECTIONS
+  EVERYTHING
+  PRODUCTS
+}
+
+enum SaleStatus {
+  ENDED
+  PAUSED
+  RUNNING
+  SCHEDULED
+}
+
+enum SaleType {
+  FIXED_AMOUNT
+  PERCENTAGE
 }
 
 enum SalesChannel {
@@ -11221,8 +13159,23 @@ type SearchEngineConnection {
   available: Boolean!
   connected: Boolean!
   engine: SearchEngine!
+
+  """Google’s own words, e.g. "Submitted and indexed"."""
+  homepageCoverage: String
+  homepageCrawledAt: DateTime
+  homepageInspectedAt: DateTime
+
+  """
+  Google’s URL Inspection verdict for the home page: PASS (indexed), NEUTRAL or FAIL.
+  """
+  homepageVerdict: String
   lastError: String
   lastSyncedAt: DateTime
+
+  """
+  CARTLY (Cartly’s own access, nothing asked of the business) or BUSINESS (its own sign-in or key).
+  """
+  managedBy: String
   siteUrl: String
   sitemapSubmittedAt: DateTime
   sitemapUrl: String
@@ -11237,6 +13190,29 @@ enum SearchEngineConnectionStatus {
   ACTION_NEEDED
   CONNECTED
   SETTING_UP
+}
+
+type SearchEngineVisibility {
+  """Reported by the engine for the period; null when not connected."""
+  clicks: Int
+
+  """GOOGLE or BING."""
+  engine: String!
+
+  """Google only; null until Google has been asked."""
+  homepage: HomepageIndexStatus
+  impressions: Int
+  lastSyncedAt: DateTime
+
+  """Cartly’s own access (nothing asked of the business)."""
+  managedByCartly: Boolean!
+  message: String!
+  sitemapSubmittedAt: DateTime
+
+  """
+  NOT_CONNECTED, STARTING, SUBMITTED or NEEDS_ATTENTION (never "indexed": see homepage).
+  """
+  state: String!
 }
 
 """As reported by the search engine (its data lags a few days)."""
@@ -11542,7 +13518,9 @@ input SeoDocumentInput {
   query: String
   resource: SeoResourceKind!
 
-  """PRODUCT, CATEGORY, COLLECTION, PROPERTY, POST: the slug from the URL."""
+  """
+  PRODUCT, CATEGORY, COLLECTION, PROPERTY, SERVICE, POST: the slug from the URL.
+  """
   slug: String
 
   """PAGE without an SEO record (e.g. /shop): its title."""
@@ -11645,6 +13623,9 @@ type SeoPage {
   """The page’s text as Markdown."""
   body: String
   canonicalPath: String
+
+  """Labelled facts shown with the page, in order."""
+  details: [SeoPageDetail!]!
   faq: [SeoFaqItem!]!
   id: ID!
 
@@ -11666,6 +13647,37 @@ type SeoPage {
   updatedAt: DateTime!
 }
 
+"""
+A labelled fact shown with a content page, such as a case study’s client, services or website (ADR 0050). Exactly one of `text` and `list` is set.
+"""
+type SeoPageDetail {
+  """What a storefront looks it up by, e.g. client, services, website."""
+  key: String!
+
+  """What to show beside it, e.g. Client."""
+  label: String!
+
+  """A list of short items, in order."""
+  list: [String!]
+
+  """A single value: a line of text, a link, a number or a colour."""
+  text: String
+}
+
+input SeoPageDetailInput {
+  """Letters, numbers, - and _, starting with a letter; unique on the page."""
+  key: String!
+
+  """At most 80 characters."""
+  label: String!
+
+  """At most 50 items of 300 characters. Send this or `text`."""
+  list: [String!]
+
+  """At most 2,000 characters. Send this or `list`."""
+  text: String
+}
+
 input SeoPageInput {
   authorName: String
 
@@ -11674,6 +13686,11 @@ input SeoPageInput {
 
   """A path on this store this page defers to; never another site."""
   canonicalPath: String
+
+  """
+  At most 40 labelled facts, in order, each key once. Omit to keep, [] to clear.
+  """
+  details: [SeoPageDetailInput!]
   faq: [SeoFaqItemInput!]
 
   """Omit to create."""
@@ -11764,6 +13781,7 @@ enum SeoResourceKind {
   POST
   PRODUCT
   PROPERTY
+  SERVICE
 }
 
 """
@@ -11797,6 +13815,11 @@ input SeoRoutesInput {
 
 type SeoSettings {
   aiCrawlerPolicy: SeoAiCrawlerPolicy!
+
+  """
+  Cartly submits the website to search engines (always for websites Cartly builds, SDK websites once opted in): it is always indexed and IndexNow is always on, so `indexing` and `indexNowEnabled` can’t be turned off.
+  """
+  alwaysIndexed: Boolean!
   bingSiteVerification: String
   canonicalHost: String!
   canonicalUrl: String!
@@ -11814,6 +13837,11 @@ type SeoSettings {
   """What /robots.txt serves."""
   robotsTxt: String!
   routes: SeoRoutes!
+
+  """
+  An SDK website: its business chooses whether Cartly submits it (`setSearchSubmission`).
+  """
+  searchSubmissionOptIn: Boolean!
   seoDescription: String
   seoTitle: String
 
@@ -11930,6 +13958,24 @@ enum ServiceFeeMethod {
   VENDOR_GATEWAY
 }
 
+"""
+Cartly’s service fee for one payment method and currency: rate, then minimum and cap, in minor units.
+"""
+type ServiceFeeRule {
+  """Minor units; the most one order is charged."""
+  capMinor: String
+  currency: String!
+  includeShipping: Boolean!
+  includeTax: Boolean!
+  method: ServiceFeeMethod!
+
+  """Minor units (kobo, cents)."""
+  minFeeMinor: String
+
+  """Basis points: 150 = 1.5%."""
+  rateBps: Int!
+}
+
 type ServiceReview {
   authorName: String!
   body: String!
@@ -11981,6 +14027,7 @@ enum SessionClientType {
 
 type Shipment {
   carrier: String
+  deliveryGroup: Int
   id: ID!
   shippedAt: DateTime
   status: ShipmentStatus!
@@ -11990,6 +14037,7 @@ type Shipment {
 
 input ShipmentInput {
   carrier: String
+  deliveryGroup: Int
   trackingNumber: String
   trackingUrl: String
 }
@@ -12002,6 +14050,50 @@ enum ShipmentStatus {
   RETURNED
 }
 
+"""
+A checkout’s delivery address, with the area the shopper picked and their point when shared, so delivery rules match precisely.
+"""
+input ShippingAddressInput {
+  """
+  An LGA, ward or city (geoAreaChildren / geoAreaSearch). Must be in countryCode.
+  """
+  areaId: ID
+  city: String!
+  countryCode: String!
+  latitude: Float
+  line1: String!
+  line2: String
+  longitude: Float
+  phone: String
+  postalCode: String
+  recipientName: String!
+  stateRegion: String
+}
+
+"""
+Where an order would go. areaId (an LGA, ward or city the shopper picked) matches most precisely; typed state and city work too.
+"""
+input ShippingDestinationInput {
+  areaId: ID
+  city: String
+  countryCode: String!
+  latitude: Float
+  longitude: Float
+  postalCode: String
+  stateRegion: String
+}
+
+"""
+Why a delivery costs nothing: a COUPON, the order reached the FREE_FROM amount, the rate is free (FREE_RATE), the method is free (FREE_METHOD), or PICKUP.
+"""
+enum ShippingFreeReason {
+  COUPON
+  FREE_FROM
+  FREE_METHOD
+  FREE_RATE
+  PICKUP
+}
+
 type ShippingMethod {
   countryCodes: [String!]!
   currency: String!
@@ -12010,10 +14102,32 @@ type ShippingMethod {
   estimatedMinDays: Int
   id: ID!
   isActive: Boolean
+
+  """STANDARD, EXPRESS, SAME_DAY, SCHEDULED, PICKUP, COURIER or CUSTOM."""
+  kind: ShippingMethodKind!
   minOrderSubtotal: Decimal
   name: String!
+
+  """DISTANCE rates are measured from this pickup location."""
+  originLocationId: ID
   price: Decimal!
+
+  """
+  Storefront list: the price depends on the address (a ZONES method shows its lowest price). Ask storefrontShippingOptions for the address’s price.
+  """
+  priceVaries: Boolean
+
+  """PROVIDER methods: the delivery partner."""
+  providerKey: String
   rateType: ShippingRateType!
+
+  """ZONES methods’ rates (staff). Not on storefronts."""
+  rates: [ShippingRate!]
+
+  """
+  Written by the simple setup (SIMPLE_DELIVERY, SIMPLE_PICKUP). Null: added by hand.
+  """
+  setupRole: String
 }
 
 input ShippingMethodInput {
@@ -12022,16 +14136,193 @@ input ShippingMethodInput {
   estimatedMaxDays: Int
   estimatedMinDays: Int
   isActive: Boolean
+  kind: ShippingMethodKind
   minOrderSubtotal: Decimal
   name: String
+
+  """
+  Where DISTANCE rates are measured from: one of the business’s pickup locations, with a map position.
+  """
+  originLocationId: ID
   price: Decimal
+
+  """PROVIDER methods: a connected delivery partner’s key."""
+  providerKey: String
   rateType: ShippingRateType
+}
+
+"""
+What kind of fulfilment a method is (STANDARD, EXPRESS, SAME_DAY, SCHEDULED, PICKUP, COURIER, CUSTOM). Its price comes from rateType.
+"""
+enum ShippingMethodKind {
+  COURIER
+  CUSTOM
+  EXPRESS
+  PICKUP
+  SAME_DAY
+  SCHEDULED
+  STANDARD
+}
+
+"""
+One way the shopper can get the order to the destination, priced by Cartly.
+"""
+type ShippingOption {
+  currency: String!
+  description: String
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+
+  """What the shopper pays for it; checkout charges exactly this."""
+  fee: Decimal!
+
+  """
+  Free once the products come to this; null when not offered or already reached.
+  """
+  freeFrom: Decimal
+  freeReason: ShippingFreeReason
+  isFree: Boolean!
+  kind: ShippingMethodKind!
+  methodId: ID!
+  name: String!
+
+  """Checkout must send one of pickupLocations as pickupLocationId."""
+  needsPickupLocation: Boolean!
+  pickupLocations: [PickupLocationOption!]!
+
+  """The rate that priced it, e.g. "Port Harcourt (central)"."""
+  rateName: String
+  rateType: ShippingRateType!
+}
+
+type ShippingOrigin {
+  addressLine1: String
+
+  """
+  Where the business is, the country first: the simple setup’s area, else what the business address matched.
+  """
+  areas: [GeoArea!]!
+  city: String
+
+  """A state or more precise is known."""
+  complete: Boolean!
+  countryCode: String!
+
+  """Worked out from the business address (no simple setup yet)."""
+  fromBusinessAddress: Boolean!
+  stateRegion: String
+
+  """The LGA or city the business address matched, to start the picker on."""
+  suggestedAreaId: ID
+}
+
+type ShippingPoint {
+  latitude: Float!
+  longitude: Float!
+}
+
+type ShippingQuote {
+  """
+  Distances used the centre of the destination’s area, not the shopper’s own point.
+  """
+  approximate: Boolean!
+
+  """The areas Cartly understood the destination to be in."""
+  destinationAreas: [GeoArea!]!
+
+  """
+  Only methods offered for this destination, in the business’s order. Empty: nothing delivers there.
+  """
+  options: [ShippingOption!]!
+}
+
+"""
+One price rule of a ZONES method (docs/SHIPPING.md, "Which rate applies"). A price of 0 is free delivery.
+"""
+type ShippingRate {
+  areaIds: [ID!]!
+
+  """The areas of areaIds, with names and levels."""
+  areas: [GeoArea!]!
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+
+  """Free when the products come to at least this."""
+  freeFrom: Decimal
+  id: ID!
+
+  """False: the method doesn’t deliver to these places."""
+  isAvailable: Boolean!
+  maxDistanceKm: Float
+  minDistanceKm: Float
+  name: String!
+  position: Int!
+  price: Decimal!
+
+  """DISTANCE: added per started kilometre."""
+  pricePerKm: Decimal
+
+  """
+  Higher wins over a more specific rate; equal priority: the most specific rate wins.
+  """
+  priority: Int!
+  scope: ShippingRateScope!
+  serviceAreaId: ID
+
+  """
+  Written by the simple setup: LOCAL, REGION, COUNTRY. Null: added by hand.
+  """
+  setupRole: String
+}
+
+input ShippingRateInput {
+  """AREAS: geo areas (countries, states, LGAs, cities, wards)."""
+  areaIds: [ID!]
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+  freeFrom: Decimal
+  isAvailable: Boolean
+  maxDistanceKm: Float
+  minDistanceKm: Float
+  name: String
+
+  """Updates only."""
+  position: Int
+  price: Decimal
+  pricePerKm: Decimal
+  priority: Int
+  scope: ShippingRateScope
+  serviceAreaId: ID
+}
+
+"""
+What a ZONES method’s rate covers: EVERYWHERE (anywhere no more precise rate covers), AREAS (chosen countries, states, LGAs, cities, wards), SERVICE_AREA (a drawn delivery area), DISTANCE (a band of kilometres from the method’s origin).
+"""
+enum ShippingRateScope {
+  AREAS
+  DISTANCE
+  EVERYWHERE
+  SERVICE_AREA
 }
 
 enum ShippingRateType {
   FLAT_RATE
   FREE
   PICKUP
+  PROVIDER
+  ZONES
+}
+
+type ShippingSetup {
+  currency: String!
+  origin: ShippingOrigin!
+
+  """Active methods added by hand, outside the simple setup."""
+  otherActiveMethods: Int!
+  simple: SimpleShipping!
+
+  """Null when Cartly has none for this currency."""
+  suggestedFees: SuggestedShippingFees
 }
 
 type ShopperAddress {
@@ -12121,6 +14412,14 @@ type ShopperInstalment {
   title: String!
 }
 
+type ShopperNotification {
+  body: String!
+  createdAt: DateTime!
+  id: ID!
+  readAt: DateTime
+  title: String!
+}
+
 """
 One of the shopper’s own orders, in full. No costs, staff notes or provider ids.
 """
@@ -12149,7 +14448,9 @@ type ShopperOrder {
   note: String
   orderNumber: Int!
 
-  """ONLINE or CASH_ON_DELIVERY."""
+  """
+  ONLINE (cards), BANK_TRANSFER (to the business’s wallet account number) or CASH_ON_DELIVERY.
+  """
   paymentMethod: String
   paymentStatus: String!
   placedAt: DateTime!
@@ -12161,6 +14462,12 @@ type ShopperOrder {
 
   """Returns of this order, oldest first."""
   returns: [ShopperReturn!]!
+  shipments: [Shipment!]!
+
+  """
+  How it is delivered or collected: the method, fee and, for pickup, where.
+  """
+  shipping: OrderShipping
   shippingAddress: ShopperAddress
   shippingMethodName: String
 
@@ -12188,6 +14495,10 @@ type ShopperOrderEvent {
 }
 
 type ShopperOrderLine {
+  artworkUrl: String
+  deliveryGroup: Int
+  details: String
+
   """The line, to ask for a return of it."""
   id: ID!
 
@@ -12216,6 +14527,9 @@ type ShopperOrderLine {
   """Decimal string."""
   unitPrice: String!
   variantTitle: String
+  workFeedback: String
+  workProof: String
+  workStatus: String
 }
 
 type ShopperOrderPage {
@@ -12267,6 +14581,11 @@ type ShopperReview {
   body: String!
   createdAt: DateTime!
   id: ID!
+
+  """
+  Photos and videos, in the shopper’s order. Public reads list only those ready to show.
+  """
+  media: [ReviewMedia!]!
   product: ShopperReviewProduct!
 
   """1–5."""
@@ -12296,6 +14615,66 @@ type ShopperReviewProduct {
   """Null when the product is no longer on sale."""
   slug: String
   title: String!
+}
+
+input SimplePickupInput {
+  addressLine1: String!
+  addressLine2: String
+  contactPhone: String
+  instructions: String
+  name: String!
+  openingHours: String
+}
+
+type SimpleShipping {
+  """The simple setup has been saved before."""
+  configured: Boolean!
+
+  """Null: not delivered to the rest of the country."""
+  countryFee: Decimal
+  deliveryEnabled: Boolean!
+  deliveryMethodId: ID
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+
+  """Rates added by hand to the simple delivery method; they keep working."""
+  extraRates: Int!
+  freeFrom: Decimal
+  localFee: Decimal
+  originAreaId: ID
+  pickupEnabled: Boolean!
+  pickupLocationId: ID
+  pickupMethodId: ID
+
+  """Null: not delivered to the rest of the state."""
+  regionFee: Decimal
+}
+
+input SimpleShippingInput {
+  """The rest of the country; null: not delivered there."""
+  countryFee: Decimal
+  deliveryEnabled: Boolean!
+  estimatedMaxDays: Int
+  estimatedMinDays: Int
+  freeFrom: Decimal
+
+  """Your area; 0 for free."""
+  localFee: Decimal
+
+  """
+  The business’s LGA or city (or its state, to charge the whole state alike).
+  """
+  originAreaId: ID!
+
+  """Null: the existing pickup location, or one at the business address."""
+  pickup: SimplePickupInput
+  pickupEnabled: Boolean!
+
+  """The rest of your state; null: not delivered there."""
+  regionFee: Decimal
+
+  """Switch off the methods added by hand, so checkout shows only these."""
+  switchOffOtherMethods: Boolean
 }
 
 input SmtpServerInput {
@@ -12333,6 +14712,11 @@ type SourceSales {
   Where the shopper came from before ordering (direct when unknown); dashboard for sales staff recorded.
   """
   source: String!
+}
+
+type SourceVisits {
+  source: String!
+  visits: Int!
 }
 
 enum SslStatus {
@@ -12500,6 +14884,13 @@ enum StockMovementType {
   SALE
   TRANSFER_IN
   TRANSFER_OUT
+}
+
+"""A way to pay on the provider’s form, and whether this store takes it."""
+type StorePaymentChannel {
+  enabled: Boolean!
+  key: String!
+  label: String!
 }
 
 """
@@ -12740,7 +15131,7 @@ type StorefrontBuildFee {
   currency: String
 
   """
-  The invoice to pay: createInvoicePaymentSession(invoiceId) (with X-Account-Id) while INVOICED.
+  The invoice to pay while INVOICED: payStorefrontBuildFee (the business’s owner or an administrator), or createInvoicePaymentSession(invoiceId) with X-Account-Id.
   """
   invoiceId: ID
 
@@ -12903,6 +15294,11 @@ type StorefrontCanonicalHost {
   canonicalHost: String!
 
   """
+  The request host is an address the store left (ADR 0057): it forwards to redirectTo for 14 days after the change, then answers NOT_FOUND. A front-end sends every request there (308), whatever draws the store.
+  """
+  forwarding: Boolean!
+
+  """
   Set when the request arrived on another of this store’s domains: redirect (301) there, keeping the path.
   """
   redirectTo: String
@@ -12949,6 +15345,11 @@ type StorefrontContentPage {
   Markdown (headings, lists, links, emphasis). Render it with raw HTML disabled.
   """
   body: String
+
+  """
+  Labelled facts shown with the page, in order: a case study’s client, services, website and so on.
+  """
+  details: [SeoPageDetail!]!
   faq: [SeoFaqItem!]!
 
   """The page’s images. `media` also has its videos, in the order set."""
@@ -13484,6 +15885,11 @@ type StorefrontPageSummary {
   authorName: String
 
   """
+  Labelled facts shown with the page, in order, for a list that shows them (a case study’s client or category).
+  """
+  details: [SeoPageDetail!]!
+
+  """
   The page’s cover: its first image, or a video’s poster when that comes first (its social image when it has neither); url is null while it processes.
   """
   image: StorefrontImage
@@ -13520,6 +15926,16 @@ type StorefrontPageVersionSummary {
 
 """How shoppers can pay this store right now."""
 type StorefrontPaymentMethods {
+  """
+  A bank transfer to the business’s own wallet account number, allocated by authorized staff after verification (ADR 0061, checkout paymentMethod BANK_TRANSFER).
+  """
+  bankTransfer: Boolean!
+
+  """
+  Cards, on the page of the provider the business’s wallet uses (checkout paymentMethod ONLINE).
+  """
+  cards: Boolean!
+
   """Offered somewhere; the address and total decide at checkout."""
   cashOnDelivery: Boolean!
 
@@ -13527,13 +15943,16 @@ type StorefrontPaymentMethods {
   cashOnDeliveryCountries: [String!]!
 
   """
-  Cards and bank transfers on Cartly’s checkout, into the business’s wallet.
+  With cards: every way to pay on the provider’s form that Cartly offers now (card, USSD, bank, …), which the payment page lists. Empty when cards are off.
+  """
+  channels: [PaymentChannelOption!]!
+
+  """
+  Paying online on Cartly Checkout, into the business’s wallet: cards or bankTransfer is on.
   """
   online: Boolean!
 
-  """
-  For Paystack Inline/Popup on the storefront; null when online payments are off.
-  """
+  """For Paystack Inline/Popup on the storefront; null when cards are off."""
   paystackPublicKey: String
 }
 
@@ -13559,6 +15978,14 @@ type StorefrontProduct {
   The options active variants vary by, with only the values on sale (for pickers).
   """
   options: [ProductOptionValues!]!
+
+  """Its published reviews; null when it has none."""
+  rating: StorefrontProductRating
+
+  """
+  A sale pricing it now: its variants’ prices are the sale prices, with the usual price as compareAtPrice.
+  """
+  sale: StorefrontProductSale
   seoDescription: String
   seoTitle: String
   slug: String!
@@ -13592,9 +16019,24 @@ type StorefrontProductPage {
   pageInfo: PageInfo!
 }
 
+"""A product’s published reviews, for stars on its card."""
+type StorefrontProductRating {
+  """One decimal."""
+  average: Float!
+  count: Int!
+}
+
 type StorefrontProductReviewPage {
   items: [ProductReview!]!
   pageInfo: PageInfo!
+}
+
+"""
+The sale pricing a product now (the one ending soonest, when several do).
+"""
+type StorefrontProductSale {
+  endsAt: DateTime
+  name: String!
 }
 
 """
@@ -13752,6 +16194,11 @@ type StorefrontReview {
   body: String!
   createdAt: DateTime!
   id: ID!
+
+  """
+  Photos and videos, in the shopper’s order. Public reads list only those ready to show.
+  """
+  media: [ReviewMedia!]!
   product: StorefrontReviewProduct!
 
   """1–5."""
@@ -13786,6 +16233,19 @@ type StorefrontRoute {
   """
   live: Boolean!
   renderer: StorefrontRenderer!
+}
+
+"""A sale running now, as shoppers may see it."""
+type StorefrontSale {
+  appliesTo: SaleScope!
+  currency: String
+
+  """Null: no end date set."""
+  endsAt: DateTime
+  id: ID!
+  name: String!
+  type: SaleType!
+  value: Decimal!
 }
 
 """
@@ -14153,7 +16613,19 @@ enum SubscriptionEventType {
 }
 
 type SubscriptionOverview {
+  """
+  renewSubscription can pay for the next period now: past due, suspended, or within 30 days of the renewal.
+  """
+  canPayRenewal: Boolean!
+
+  """
+  With no plan in force: the last plan, which expired or was cancelled, to renew.
+  """
+  ended: PlanSubscription
   entitlements: [Entitlement!]!
+
+  """A card that has not expired is saved for renewals."""
+  hasRenewalCard: Boolean!
   subscription: PlanSubscription
 }
 
@@ -14173,6 +16645,15 @@ enum SubscriptionStatus {
   TRIALING
 }
 
+"""
+Cartly’s starting fees for the simple setup in the business’s currency: starting points to edit, not market prices.
+"""
+type SuggestedShippingFees {
+  countryFee: Decimal
+  localFee: Decimal
+  regionFee: Decimal
+}
+
 type SupportedCurrency {
   """Whether Cartly can charge in it (otherwise display only)."""
   chargeable: Boolean!
@@ -14186,6 +16667,21 @@ type SupportedCurrency {
 
   """Units per one USD."""
   usdRate: Decimal
+}
+
+input SwitchWalletProviderInput {
+  """
+  The owner’s BVN again (11 digits). Encrypted, never returned, erased once the new account number is issued.
+  """
+  bvn: String!
+
+  """
+  Where payouts go from now on (the new provider’s walletBanks); the current payout account when left out.
+  """
+  payoutAccount: WalletPayoutAccountInput
+
+  """One of walletProviders; the current one cancels a move in progress."""
+  provider: PaymentProvider!
 }
 
 """A label and how many records carry it."""
@@ -14323,6 +16819,11 @@ type TicketPayment {
 input TicketPurchaseInput {
   """PRIVATE events."""
   accessCode: String
+
+  """
+  Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only.
+  """
+  attribution: CheckoutAttributionInput
   buyerName: String!
   email: String!
   lines: [TicketLineInput!]!
@@ -14719,6 +17220,135 @@ enum ViewingStatus {
   RESCHEDULED
 }
 
+type VisibilityChannelPerformance {
+  """Confirmed bookings attributed (once per series)."""
+  bookings: Int!
+  clicks: Int
+
+  """PLATFORM_REPORTED when impressions and clicks come from the platform."""
+  clicksProvenance: String
+
+  """Property enquiries attributed."""
+  enquiries: Int!
+
+  """
+  Reported by the platform (Cartly Discover, Google Search Console, Google Shopping).
+  """
+  impressions: Int
+  key: String!
+  name: String!
+
+  """Paid orders attributed (null for a business without orders)."""
+  purchases: Int
+
+  """Net revenue of those orders, in the business’s currency."""
+  revenue: String
+
+  """
+  Of those, orders from Cartly’s own tagged links (the strongest evidence).
+  """
+  taggedPurchases: Int
+
+  """Their value, in the business’s currency."""
+  ticketRevenue: String!
+
+  """Confirmed ticket orders attributed."""
+  ticketSales: Int!
+
+  """Viewing (inspection) requests attributed."""
+  viewingRequests: Int!
+
+  """Cartly-measured visits."""
+  visits: Int
+}
+
+type VisibilityIssue {
+  detail: String!
+
+  """Dashboard page to fix it on."""
+  page: String
+
+  """ACTION (fix it) or TIP."""
+  severity: String!
+  title: String!
+}
+
+type VisibilityListingType {
+  liveOnStore: Int!
+  type: String!
+}
+
+type VisibilityListings {
+  googleShopping: [GoogleShoppingProduct!]!
+  types: [VisibilityListingType!]!
+}
+
+type VisibilityLiveCount {
+  count: Int!
+
+  """PRODUCT, PROPERTY, EVENT or SERVICE."""
+  type: String!
+}
+
+type VisibilityOverview {
+  activeChannels: Int!
+  approved: Int!
+  availableChannels: Int!
+
+  """
+  Listings sent to channels Cartly submits to (Google Shopping, Cartly Discover).
+  """
+  distributed: Int!
+  issues: Int!
+
+  """The listing types this business has; pages use their words."""
+  listingTypes: [String!]!
+
+  """Listings live on the website (seen by every search channel)."""
+  live: [VisibilityLiveCount!]!
+  needsAttention: Int!
+  pending: Int!
+  performance: VisibilityPerformance!
+  primaryCategory: String
+}
+
+"""
+What channels brought, measured by Cartly on the store unless marked PLATFORM_REPORTED. Nothing estimated.
+"""
+type VisibilityPerformance {
+  attributedBookings: Int!
+  attributedEnquiries: Int!
+  attributedPurchases: Int
+  attributedRevenue: String
+  attributedTicketRevenue: String!
+  attributedTicketSales: Int!
+  attributedViewingRequests: Int!
+  channels: [VisibilityChannelPerformance!]!
+  currency: String!
+  days: Int!
+
+  """Visits that arrived from another site or a tagged link."""
+  externalVisits: Int
+
+  """
+  False when no storefront reports traffic to Cartly: visit figures are null, never zero.
+  """
+  measured: Boolean!
+  purchases: Int
+  revenue: String
+  searchConnected: Boolean!
+  sources: [VisibilitySource!]!
+  visitors: Int
+}
+
+type VisibilitySource {
+  """The channel these visits are credited to, when the evidence names one."""
+  channel: String
+  name: String!
+  source: String!
+  visits: Int!
+}
+
 input WalletAccountLookupInput {
   """10-digit NUBAN."""
   accountNumber: String!
@@ -14735,8 +17365,15 @@ type WalletBank {
 type WalletEntry {
   amount: Decimal!
 
-  """When it can be paid out."""
-  availableAt: DateTime!
+  """
+  An unallocated verified receipt. Match it to the intended order with attachWalletTransfer.
+  """
+  attachable: Boolean!
+
+  """
+  When it can be paid out. Null: on hold for a Cartly Marketplace order until it is released.
+  """
+  availableAt: DateTime
   createdAt: DateTime!
   currency: String!
   id: ID!
@@ -14750,6 +17387,7 @@ enum WalletEntryKind {
   ADJUSTMENT
   DISPUTE
   FEE_REVERSAL
+  MARKETPLACE_RELEASE
   PAYOUT
   PAYOUT_REVERSAL
   PROVIDER_FEE
@@ -14860,6 +17498,21 @@ enum WalletStatus {
   FAILED
   PENDING
   SUSPENDED
+}
+
+"""
+A move of the wallet to another provider (switchWalletProvider). PENDING: the new account number is being issued and payments still go to the current provider. FAILED: it stopped (error says why); the wallet is as it was.
+"""
+type WalletSwitch {
+  error: String
+
+  """The payout account it moves with (last four digits)."""
+  payoutAccountLast4: String
+  provider: PaymentProvider!
+  requestedAt: DateTime
+
+  """PENDING or FAILED."""
+  status: String!
 }
 
 type WebhookDelivery {
@@ -15025,6 +17678,74 @@ enum WebsitePageKind {
   LEGAL
   PAGE
   TEMPLATE
+}
+
+"""One thing a search engine needs from the website, checked live."""
+type WebsiteSetupCheck {
+  """What to fix; null when it passed."""
+  detail: String
+
+  """ADDRESS, HOME, ROBOTS, SITEMAP or INDEXNOW."""
+  key: String!
+  label: String!
+  ok: Boolean!
+}
+
+"""
+Whether search engines and AI assistants can find the website, in plain words (ADR 0053).
+"""
+type WebsiteVisibility {
+  """
+  ALLOW_ALL, BLOCK_TRAINING (AI search allowed, model training not) or BLOCK_ALL.
+  """
+  aiCrawlerPolicy: String!
+
+  """Following Cartly’s default (never chosen)."""
+  aiCrawlerPolicyIsDefault: Boolean!
+
+  """
+  Visits from AI assistants (ChatGPT, Perplexity, Gemini, Copilot, Claude), measured on the website. Not a count of AI answers.
+  """
+  aiVisits: [SourceVisits!]!
+
+  """
+  When Bing and other IndexNow engines were last told about changed pages (a notification, not indexing).
+  """
+  bingNotifiedAt: DateTime
+  engines: [SearchEngineVisibility!]!
+
+  """The business’s settings ask search engines not to list the website."""
+  hiddenFromSearch: Boolean!
+  llmsTxt: Boolean!
+
+  """
+  False: the website reports no visits to Cartly (visit figures are empty, not zero).
+  """
+  measured: Boolean!
+  notReadyReason: String
+
+  """Pages listed for search engines (sitemap), once built."""
+  pagesListed: Int
+  published: Boolean!
+
+  """Cartly can introduce the website to search engines."""
+  ready: Boolean!
+  recommendations: [VisibilityIssue!]!
+
+  """
+  Cartly submits the website to search engines: always for websites Cartly builds (no opting out), for SDK websites once opted in.
+  """
+  searchSubmission: Boolean!
+
+  """
+  An SDK website: its business turns submission on (`setSearchSubmission`) once `checkWebsiteForSearch` passes.
+  """
+  searchSubmissionOptIn: Boolean!
+
+  """Visits from search engines, measured on the website."""
+  searchVisits: [SourceVisits!]!
+  siteUrl: String
+  sitemapUpdatedAt: DateTime
 }
 
 input WhatsAppAgentSettingsInput {
@@ -15330,6 +18051,11 @@ type Workspace {
   name: String!
   open: WorkspaceDestination!
   requestStatus: CustomStorefrontStatus
+
+  """
+  What setup still needs (build_type, classification, storefront_request); empty once set up. Business.setupPending says the same.
+  """
+  setupPending: [String!]!
   slug: String!
   stage: WorkspaceStage!
   tenantId: ID!
@@ -15346,7 +18072,7 @@ type WorkspaceDestination {
 }
 
 """
-PLATFORM (operations portal), ONBOARDING, STATUS (/account/requests/<slug>), DASHBOARD (/dashboard/<slug> in the Cartly web app), CHOOSE (several businesses).
+PLATFORM (operations portal), ONBOARDING (with a slug: that business’s setup isn’t finished), STATUS (/account/requests/<slug>), DASHBOARD (/dashboard/<slug> in the Cartly web app), CHOOSE (several businesses).
 """
 enum WorkspaceDestinationKind {
   CHOOSE

@@ -36,7 +36,7 @@ export interface ConnectedAppTokenStore {
 export interface ConnectedAppOptions {
   /** e.g. `https://api.cartly.store` */
   apiUrl: string
-  /** Cartly's web app, where the consent page is, e.g. `https://merchant.nerdstackgrp.com`. */
+  /** Cartly's web app, where the consent page is, e.g. `https://merchant.trycartly.com`. */
   appUrl: string
   /** From `/account/developers`. */
   clientId: string

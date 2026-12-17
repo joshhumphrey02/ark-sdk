@@ -22,6 +22,7 @@ const PACKAGE_NAME = "@nerdstackgrp/cartly";
 /** Paths under packages/api/ in cartly-stores, mirrored under this package. */
 const SYNCED = [
   "src/index.ts",
+  "src/money.ts",
   "src/cartly.ts",
   "src/context.ts",
   "src/errors.ts",
@@ -92,6 +93,9 @@ if (check) {
       if (!wanted.has(file)) drift.push(`${file} (removed upstream)`);
     }
   }
+  if (!existsSync(path.join(target, SCHEMA)) ||
+      (await readFile(path.join(target, SCHEMA), "utf8")) !==
+        (await readFile(path.join(source, SCHEMA_SOURCE), "utf8"))) drift.push(SCHEMA);
   if (drift.length) {
     console.error(`Out of sync with ${source}:\n  ${drift.join("\n  ")}\nRun npm run sync.`);
     process.exit(1);

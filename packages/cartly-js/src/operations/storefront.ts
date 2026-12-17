@@ -14,6 +14,16 @@ export const PageInfoFields = graphql(`
   }
 `)
 
+/** A review's photos and videos (url null while still processing: only the author sees those). */
+export const ReviewMediaFields = graphql(`
+  fragment ReviewMediaFields on ReviewMedia {
+    id
+    kind
+    url
+    posterUrl
+  }
+`)
+
 export const StorefrontProductCardFields = graphql(`
   fragment StorefrontProductCardFields on StorefrontProduct {
     id
@@ -25,6 +35,10 @@ export const StorefrontProductCardFields = graphql(`
       url
       altText
       kind
+    }
+    rating {
+      average
+      count
     }
     variants {
       id
@@ -83,6 +97,42 @@ export const StorefrontProductQuery = graphql(`
       media {
         variantId
       }
+    }
+  }
+`)
+
+/**
+ * The sale pricing one product now (its name and end), or null. A separate
+ * query so the shared product fields work against every API version; the
+ * product's prices already carry the sale (price and compareAtPrice).
+ */
+export const StorefrontProductSaleQuery = graphql(`
+  query StorefrontProductSale($slug: String!) {
+    storefrontProduct(slug: $slug) {
+      id
+      sale {
+        name
+        endsAt
+      }
+    }
+  }
+`)
+
+/**
+ * The sales running now (name, amount off, scope, end), for banners and
+ * countdowns. Products they cover already carry the sale price, with the
+ * usual price as compareAtPrice, and StorefrontProduct.sale.
+ */
+export const StorefrontSalesQuery = graphql(`
+  query StorefrontSales {
+    storefrontSales {
+      id
+      name
+      type
+      value
+      currency
+      appliesTo
+      endsAt
     }
   }
 `)
@@ -162,6 +212,19 @@ export const CartFields = graphql(`
 `)
 
 /** Returns the secret `cartToken`: store it server-side only. */
+/**
+ * A new cart with the items of an order left unpaid (failed, expired,
+ * cancelled, or the shopper left the payment page), from its payment
+ * session; null when there's nothing to restore.
+ */
+export const RestoreCartMutation = graphql(`
+  mutation RestoreCart($sessionToken: String!) {
+    restoreCart(sessionToken: $sessionToken) {
+      cartToken
+    }
+  }
+`)
+
 export const CreateCartMutation = graphql(`
   mutation CreateCart {
     createCart {
@@ -266,6 +329,8 @@ export const StorefrontCheckoutOptionsQuery = graphql(`
       price
       currency
       rateType
+      kind
+      priceVaries
       minOrderSubtotal
       estimatedMinDays
       estimatedMaxDays
@@ -273,6 +338,12 @@ export const StorefrontCheckoutOptionsQuery = graphql(`
     }
     storefrontPaymentMethods {
       online
+      cards
+      channels {
+        key
+        label
+      }
+      bankTransfer
       cashOnDelivery
       cashOnDeliveryCountries
     }
@@ -494,6 +565,25 @@ export const CustomerOrderQuery = graphql(`
       note
       paymentMethod
       shippingMethodName
+      shipping {
+        fee
+        method {
+          name
+          kind
+        }
+        estimatedMinDays
+        estimatedMaxDays
+        pickupLocation {
+          name
+          addressLine1
+          addressLine2
+          city
+          stateRegion
+          contactPhone
+          openingHours
+          instructions
+        }
+      }
       shippingAddress {
         recipientName
         phone
@@ -504,9 +594,16 @@ export const CustomerOrderQuery = graphql(`
         postalCode
         countryCode
       }
+      shipments { deliveryGroup carrier trackingNumber trackingUrl status shippedAt }
       lines {
         id
         returnableQuantity
+        details
+        workStatus
+        workProof
+        workFeedback
+        artworkUrl
+        deliveryGroup
         productTitle
         variantTitle
         sku
@@ -587,11 +684,11 @@ export const ResumeCustomerOrderPaymentMutation = graphql(`
  * checkout's and open /checkout/pay.
  */
 export const PayCustomerInstalmentMutation = graphql(`
-  mutation PayCustomerInstalment(
-    $orderNumber: Int!
-    $instalmentId: ID!
-  ) {
-    payCustomerInstalment(orderNumber: $orderNumber, instalmentId: $instalmentId)
+  mutation PayCustomerInstalment($orderNumber: Int!, $instalmentId: ID!) {
+    payCustomerInstalment(
+      orderNumber: $orderNumber
+      instalmentId: $instalmentId
+    )
   }
 `)
 
@@ -649,6 +746,9 @@ export const CustomerReviewsQuery = graphql(`
         verifiedPurchase
         reply
         createdAt
+        media {
+          ...ReviewMediaFields
+        }
         product {
           slug
           title
@@ -659,6 +759,18 @@ export const CustomerReviewsQuery = graphql(`
         nextCursor
         hasMore
       }
+    }
+  }
+`)
+
+/** What the signed-in shopper bought and hasn't reviewed, most recently bought first. */
+export const CustomerProductsToReviewQuery = graphql(`
+  query CustomerProductsToReview($limit: Int) {
+    customerProductsToReview(limit: $limit) {
+      slug
+      title
+      imageUrl
+      purchasedAt
     }
   }
 `)
@@ -794,6 +906,9 @@ export const StorefrontProductReviewsQuery = graphql(`
           verifiedPurchase
           reply
           createdAt
+          media {
+            ...ReviewMediaFields
+          }
         }
         pageInfo {
           ...PageInfoFields
@@ -1041,6 +1156,9 @@ export const StorefrontReviewsQuery = graphql(`
         reply
         verifiedPurchase
         createdAt
+        media {
+          ...ReviewMediaFields
+        }
         product {
           slug
           title
@@ -1418,5 +1536,72 @@ export const SubscribeToNewsletterMutation = graphql(`
 export const SubmitReportMutation = graphql(`
   mutation SubmitReport($input: SubmitReportInput!) {
     submitReport(input: $input)
+  }
+`)
+
+/**
+ * The ways to get the cart (X-Cart-Token) to an address, each priced exactly
+ * as checkout will charge it: only methods that deliver there, pickup with
+ * the locations offered there. Ask again when the address changes.
+ */
+/**
+ * Address dropdowns: the places one level inside another that the store
+ * delivers to (a country's states with countryCode alone, then a state's
+ * LGAs and cities, then an LGA's wards).
+ */
+export const StorefrontDeliveryAreasQuery = graphql(`
+  query StorefrontDeliveryAreas($parentId: ID, $countryCode: String) {
+    storefrontDeliveryAreas(parentId: $parentId, countryCode: $countryCode) {
+      ...GeoAreaFields
+    }
+  }
+`)
+
+export const StorefrontShippingOptionsQuery = graphql(`
+  query StorefrontShippingOptions(
+    $destination: ShippingDestinationInput!
+    $couponCode: String
+  ) {
+    storefrontShippingOptions(
+      destination: $destination
+      couponCode: $couponCode
+    ) {
+      approximate
+      destinationAreas {
+        id
+        name
+        level
+        kind
+      }
+      options {
+        methodId
+        name
+        description
+        kind
+        rateType
+        fee
+        currency
+        isFree
+        freeReason
+        rateName
+        freeFrom
+        estimatedMinDays
+        estimatedMaxDays
+        needsPickupLocation
+        pickupLocations {
+          id
+          name
+          addressLine1
+          addressLine2
+          city
+          stateRegion
+          countryCode
+          contactPhone
+          openingHours
+          instructions
+          distanceKm
+        }
+      }
+    }
   }
 `)

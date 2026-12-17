@@ -52,6 +52,14 @@ export interface CartlyClientOptions {
   refreshTokens?: RefreshTokenStore
   /** A stable id for this install, sent at sign-in (token mode). */
   deviceId?: () => string | null | Promise<string | null>
+  /**
+   * Where the session is refreshed and ended, when not the API: Cartly's
+   * dashboard on a store's own address (`https://store.example/admin`)
+   * keeps its business-bound session on that server, which answers
+   * `/api/v1/auth/refresh` and `/api/v1/auth/logout` itself (ADR 0024).
+   * Every other call still goes to `apiUrl`.
+   */
+  authUrl?: string
 }
 
 /**
@@ -67,7 +75,14 @@ export function createCartlyBrowserClient(options: CartlyClientOptions) {
     fetch: options.fetch,
     timeoutMs: options.timeoutMs,
   })
-  const auth = createAuthApi(rest, {
+  const authRest = options.authUrl
+    ? createRestTransport({
+        baseUrl: assertSecureUrl(options.authUrl, "Cartly auth URL").href,
+        fetch: options.fetch,
+        timeoutMs: options.timeoutMs,
+      })
+    : rest
+  const auth = createAuthApi(authRest, {
     refreshTokens: options.refreshTokens,
     deviceId: options.deviceId,
   })

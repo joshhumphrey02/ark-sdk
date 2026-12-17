@@ -4,15 +4,10 @@ type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
 import type { DocumentTypeDecoration } from '@graphql-typed-document-node/core';
-export type AddressInput = {
-  city: string;
-  countryCode: string;
-  line1: string;
-  line2?: string | null | undefined;
-  phone?: string | null | undefined;
-  postalCode?: string | null | undefined;
-  recipientName: string;
-  stateRegion?: string | null | undefined;
+export type AdditionalDeliveryInput = {
+  address: ShippingAddressInput;
+  lineIds: Array<string | number>;
+  methodId: string | number;
 };
 
 export type BookingConfirmation =
@@ -71,6 +66,19 @@ export type BusinessVertical =
   | 'REAL_ESTATE'
   | '%future added value';
 
+export type CartSelectionInput = {
+  answers?: Array<ProductAnswerInput> | null | undefined;
+  artworkId?: string | number | null | undefined;
+  bundle?: boolean | null | undefined;
+  extraQuantities?: Array<ExtraQuantityInput> | null | undefined;
+  extras?: Array<string | number> | null | undefined;
+  giftMessage?: string | null | undefined;
+  packaging?: string | number | null | undefined;
+  reference?: string | null | undefined;
+  service?: boolean | null | undefined;
+  text?: string | null | undefined;
+};
+
 export type CheckoutAttributionInput = {
   /** utm_campaign. */
   campaign?: string | null | undefined;
@@ -85,23 +93,31 @@ export type CheckoutAttributionInput = {
 export type CheckoutInput = {
   /** The shopper ticked an unticked-by-default “Send me news and offers” box. Records consent (never removes it). */
   acceptsMarketing?: boolean | null | undefined;
+  /** Up to four extra delivery destinations. Unassigned cart lines go to the primary address. */
+  additionalDeliveries?: Array<AdditionalDeliveryInput> | null | undefined;
   /** Where the shopper came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s sales-by-source report only. */
   attribution?: CheckoutAttributionInput | null | undefined;
   couponCode?: string | null | undefined;
   email: string;
+  expectedTotal?: string | null | undefined;
   firstName?: string | null | undefined;
   lastName?: string | null | undefined;
   note?: string | null | undefined;
+  /** With ONLINE: the way to pay on the provider’s form the shopper picked at the store (a key of storefrontPaymentMethods.channels, e.g. USSD). Cartly Checkout then opens on it. Cards when omitted. */
+  paymentChannel?: string | null | undefined;
   /** Defaults to ONLINE. */
   paymentMethod?: CheckoutPaymentMethod | null | undefined;
   phone?: string | null | undefined;
-  shippingAddress: AddressInput;
+  /** Required when the chosen method needs a pickup location (storefrontShippingOptions). */
+  pickupLocationId?: string | number | null | undefined;
+  shippingAddress: ShippingAddressInput;
   /** Required when the cart has products; properties aren’t shipped. */
   shippingMethodId?: string | number | null | undefined;
 };
 
-/** ONLINE: card or bank transfer on Cartly’s checkout, into the business’s wallet. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection. */
+/** ONLINE: pay on Cartly Checkout, by card (or by bank transfer when the store has cards off). BANK_TRANSFER: Cartly Checkout opens on a transfer to the business’s wallet account number. Both go into the wallet, and the shopper may switch to the other when the store offers it. CASH_ON_DELIVERY: paid in cash on delivery; staff record the collection. */
 export type CheckoutPaymentMethod =
+  | 'BANK_TRANSFER'
   | 'CASH_ON_DELIVERY'
   | 'ONLINE'
   | '%future added value';
@@ -112,6 +128,8 @@ export type ConversationStatus =
   | '%future added value';
 
 export type CreateBookingInput = {
+  /** Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only. */
+  attribution?: CheckoutAttributionInput | null | undefined;
   /** The bookable’s slug. */
   bookable: string;
   /** YYYY-MM-DD. */
@@ -277,10 +295,31 @@ export type EntityStorefrontAccess =
   | 'SUBMISSIONS'
   | '%future added value';
 
+export type ExtraQuantityInput = {
+  quantity: number;
+  variantId: string | number;
+};
+
+export type FulfillmentStatus =
+  | 'FULFILLED'
+  | 'PARTIALLY_FULFILLED'
+  | 'RETURNED'
+  | 'UNFULFILLED'
+  | '%future added value';
+
 export type FurnishingStatus =
   | 'FURNISHED'
   | 'SEMI_FURNISHED'
   | 'UNFURNISHED'
+  | '%future added value';
+
+/** How deep an area sits, whatever the country calls it: COUNTRY, REGION (state, province), DISTRICT (Nigeria’s LGAs, counties), LOCALITY (city, town), SUBLOCALITY (ward, neighbourhood). */
+export type GeoAreaLevel =
+  | 'COUNTRY'
+  | 'DISTRICT'
+  | 'LOCALITY'
+  | 'REGION'
+  | 'SUBLOCALITY'
   | '%future added value';
 
 /** A map viewport; west must be less than east. */
@@ -336,6 +375,16 @@ export type OrderActivityKind =
   | 'STATUS_CHANGED'
   | '%future added value';
 
+export type OrderStatus =
+  | 'CANCELLED'
+  | 'COMPLETED'
+  | 'CONFIRMED'
+  | 'DELIVERED'
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'SHIPPED'
+  | '%future added value';
+
 /** Cursor pagination. limit defaults to 25, at most 100. */
 export type PageInput = {
   /** pageInfo.nextCursor of the previous page. */
@@ -372,10 +421,25 @@ export type PricePeriod =
   | 'TOTAL'
   | '%future added value';
 
+export type ProductAnswerInput = {
+  label: string;
+  value: string;
+};
+
+export type ProductCustomFieldInput = {
+  choices?: Array<string> | null | undefined;
+  fee?: string | null | undefined;
+  kind: string;
+  label: string;
+  required?: boolean | null | undefined;
+};
+
 export type ProductReviewInput = {
   /** Defaults to the shopper’s first name and initial. */
   authorName?: string | null | undefined;
   body: string;
+  /** At most 6 of the shopper’s own photos and videos, uploaded with POST /api/v1/storefront/reviews/media/uploads, in the order to show them. Shown once the review is published. */
+  mediaIds?: Array<string | number> | null | undefined;
   rating: number;
   title?: string | null | undefined;
 };
@@ -415,6 +479,8 @@ export type PropertyPlanKind =
   | '%future added value';
 
 export type PublicEnquiryInput = {
+  /** Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only. */
+  attribution?: CheckoutAttributionInput | null | undefined;
   contactEmail?: string | null | undefined;
   contactName: string;
   contactPhone?: string | null | undefined;
@@ -442,6 +508,8 @@ export type PublicPropertyFilter = {
 };
 
 export type PublicViewingInput = {
+  /** Where the visitor came from (the shared storefront package keeps it in a first-party cookie). Used for the business’s channel reports only. */
+  attribution?: CheckoutAttributionInput | null | undefined;
   contactEmail?: string | null | undefined;
   contactName: string;
   contactPhone?: string | null | undefined;
@@ -449,6 +517,25 @@ export type PublicViewingInput = {
   propertySlug: string;
   scheduledEnd: string;
   scheduledStart: string;
+};
+
+export type PurchaseOptionsInput = {
+  artwork?: boolean | null | undefined;
+  bundle?: Array<string> | null | undefined;
+  bundlePercent?: number | null | undefined;
+  extras?: Array<string> | null | undefined;
+  fee?: string | null | undefined;
+  fields?: Array<ProductCustomFieldInput> | null | undefined;
+  giftMessage?: boolean | null | undefined;
+  maxExtraQuantity?: number | null | undefined;
+  offerPercent?: number | null | undefined;
+  offerQuantity?: number | null | undefined;
+  packaging?: Array<string> | null | undefined;
+  prompt?: string | null | undefined;
+  recommendations?: Array<string> | null | undefined;
+  service?: boolean | null | undefined;
+  wholesaleMarkup?: number | null | undefined;
+  wholesaleMinimum?: number | null | undefined;
 };
 
 export type RecordFilterOp =
@@ -492,6 +579,18 @@ export type ReviewStatus =
   | 'REJECTED'
   | '%future added value';
 
+export type SaleScope =
+  | 'CATEGORIES'
+  | 'COLLECTIONS'
+  | 'EVERYTHING'
+  | 'PRODUCTS'
+  | '%future added value';
+
+export type SaleType =
+  | 'FIXED_AMOUNT'
+  | 'PERCENTAGE'
+  | '%future added value';
+
 /** PRODUCT or PROPERTY. */
 export type SavedItemKind =
   | 'PRODUCT'
@@ -507,7 +606,7 @@ export type SeoDocumentInput = {
   /** The request’s query string: `page` keeps its own canonical; filters and sorting are noindexed and canonicalised to the plain listing; tracking parameters are ignored. */
   query?: string | null | undefined;
   resource: SeoResourceKind;
-  /** PRODUCT, CATEGORY, COLLECTION, PROPERTY, POST: the slug from the URL. */
+  /** PRODUCT, CATEGORY, COLLECTION, PROPERTY, SERVICE, POST: the slug from the URL. */
   slug?: string | null | undefined;
   /** PAGE without an SEO record (e.g. /shop): its title. */
   title?: string | null | undefined;
@@ -538,12 +637,77 @@ export type SeoResourceKind =
   | 'POST'
   | 'PRODUCT'
   | 'PROPERTY'
+  | 'SERVICE'
+  | '%future added value';
+
+export type ShipmentInput = {
+  carrier?: string | null | undefined;
+  deliveryGroup?: number | null | undefined;
+  trackingNumber?: string | null | undefined;
+  trackingUrl?: string | null | undefined;
+};
+
+export type ShipmentStatus =
+  | 'DELIVERED'
+  | 'FAILED'
+  | 'IN_TRANSIT'
+  | 'PENDING'
+  | 'RETURNED'
+  | '%future added value';
+
+/** A checkout’s delivery address, with the area the shopper picked and their point when shared, so delivery rules match precisely. */
+export type ShippingAddressInput = {
+  /** An LGA, ward or city (geoAreaChildren / geoAreaSearch). Must be in countryCode. */
+  areaId?: string | number | null | undefined;
+  city: string;
+  countryCode: string;
+  latitude?: number | null | undefined;
+  line1: string;
+  line2?: string | null | undefined;
+  longitude?: number | null | undefined;
+  phone?: string | null | undefined;
+  postalCode?: string | null | undefined;
+  recipientName: string;
+  stateRegion?: string | null | undefined;
+};
+
+/** Where an order would go. areaId (an LGA, ward or city the shopper picked) matches most precisely; typed state and city work too. */
+export type ShippingDestinationInput = {
+  areaId?: string | number | null | undefined;
+  city?: string | null | undefined;
+  countryCode: string;
+  latitude?: number | null | undefined;
+  longitude?: number | null | undefined;
+  postalCode?: string | null | undefined;
+  stateRegion?: string | null | undefined;
+};
+
+/** Why a delivery costs nothing: a COUPON, the order reached the FREE_FROM amount, the rate is free (FREE_RATE), the method is free (FREE_METHOD), or PICKUP. */
+export type ShippingFreeReason =
+  | 'COUPON'
+  | 'FREE_FROM'
+  | 'FREE_METHOD'
+  | 'FREE_RATE'
+  | 'PICKUP'
+  | '%future added value';
+
+/** What kind of fulfilment a method is (STANDARD, EXPRESS, SAME_DAY, SCHEDULED, PICKUP, COURIER, CUSTOM). Its price comes from rateType. */
+export type ShippingMethodKind =
+  | 'COURIER'
+  | 'CUSTOM'
+  | 'EXPRESS'
+  | 'PICKUP'
+  | 'SAME_DAY'
+  | 'SCHEDULED'
+  | 'STANDARD'
   | '%future added value';
 
 export type ShippingRateType =
   | 'FLAT_RATE'
   | 'FREE'
   | 'PICKUP'
+  | 'PROVIDER'
+  | 'ZONES'
   | '%future added value';
 
 export type StorefrontBlogFilter = {
@@ -798,25 +962,26 @@ export type StorefrontBlogFeedQueryVariables = Exact<{ [key: string]: never; }>;
 
 export type StorefrontBlogFeedQuery = { storefrontBlogFeed: { contentType: string, body: string } };
 
-export type PaymentSessionFieldsFragment = { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> };
+export type PaymentSessionFieldsFragment = { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, channel: string | null, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, channels: Array<{ key: string, label: string }>, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { accountNumber: string, accountName: string, bankName: string, amount: string, currency: string } | null };
 
 export type PaymentSessionQueryVariables = Exact<{
   token: string;
 }>;
 
 
-export type PaymentSessionQuery = { paymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> } };
+export type PaymentSessionQuery = { paymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, channel: string | null, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, channels: Array<{ key: string, label: string }>, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { accountNumber: string, accountName: string, bankName: string, amount: string, currency: string } | null } };
 
 export type RefreshPaymentSessionMutationVariables = Exact<{
   token: string;
 }>;
 
 
-export type RefreshPaymentSessionMutation = { refreshPaymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }> } };
+export type RefreshPaymentSessionMutation = { refreshPaymentSession: { status: string, resourceType: string, amount: string, currency: string, methods: Array<string>, channel: string | null, method: string | null, paymentReference: string | null, expiresAt: string, completedAt: string | null, title: string, cashOnDeliveryInstructions: string | null, channels: Array<{ key: string, label: string }>, merchant: { name: string, logoUrl: string | null, primaryColor: string | null, accentColor: string | null, headingFont: string | null, bodyFont: string | null }, lines: Array<{ description: string, quantity: number, amount: string }>, bankTransfer: { accountNumber: string, accountName: string, bankName: string, amount: string, currency: string } | null } };
 
 export type StartPaymentSessionMutationVariables = Exact<{
   token: string;
   method: string;
+  channel?: string | null | undefined;
 }>;
 
 
@@ -835,6 +1000,42 @@ export type EloraFillFormsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
 export type EloraFillFormsQuery = { eloraFillForms: Array<{ form: EloraFillFormKind, description: string, fields: Array<{ key: string, label: string, type: EloraFillFieldType, hint: string | null, options: Array<string> | null, max: number | null }> }> };
+
+export type GeoAreaFieldsFragment = { id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null };
+
+export type GeoAreaChildrenQueryVariables = Exact<{
+  parentId?: string | number | null | undefined;
+  countryCode?: string | null | undefined;
+  levels?: Array<GeoAreaLevel> | GeoAreaLevel | null | undefined;
+}>;
+
+
+export type GeoAreaChildrenQuery = { geoAreaChildren: Array<{ id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null }> };
+
+export type GeoAreaPathQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type GeoAreaPathQuery = { geoAreaPath: Array<{ id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null }> };
+
+export type GeoAreasByIdQueryVariables = Exact<{
+  ids: Array<string | number> | string | number;
+}>;
+
+
+export type GeoAreasByIdQuery = { geoAreas: Array<{ id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null }> };
+
+export type GeoAreaSearchQueryVariables = Exact<{
+  query: string;
+  countryCode?: string | null | undefined;
+  withinId?: string | number | null | undefined;
+  levels?: Array<GeoAreaLevel> | GeoAreaLevel | null | undefined;
+  limit?: number | null | undefined;
+}>;
+
+
+export type GeoAreaSearchQuery = { geoAreaSearch: Array<{ id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null }> };
 
 export type ListingCardFieldsFragment = { id: string, slug: string, title: string, referenceCode: string, category: PropertyCategory, listingType: ListingType, status: PropertyAvailability, price: string | null, priceOnRequest: boolean, pricePeriod: PricePeriod, currency: string, bedrooms: number | null, bathrooms: number | null, city: string | null, stateRegion: string | null, media: Array<{ id: string, url: string | null, caption: string | null, kind: MediaKind, isFloorPlan: boolean }> };
 
@@ -875,6 +1076,166 @@ export type NearbyListingsQueryVariables = Exact<{
 
 export type NearbyListingsQuery = { nearbyListings: Array<{ distanceMeters: number, listing: { id: string, slug: string, title: string, referenceCode: string, category: PropertyCategory, listingType: ListingType, status: PropertyAvailability, price: string | null, priceOnRequest: boolean, pricePeriod: PricePeriod, currency: string, bedrooms: number | null, bathrooms: number | null, city: string | null, stateRegion: string | null, media: Array<{ id: string, url: string | null, caption: string | null, kind: MediaKind, isFloorPlan: boolean }> } }> };
 
+export type RetailCartFieldsFragment = { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, items: Array<{ lineId: string, selection: unknown, details: string | null, component: boolean, variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }>, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }> };
+
+export type RetailCartQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type RetailCartQuery = { cart: { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, items: Array<{ lineId: string, selection: unknown, details: string | null, component: boolean, variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }>, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }> } };
+
+export type StorefrontPurchaseOptionsQueryVariables = Exact<{
+  productId: string | number;
+}>;
+
+
+export type StorefrontPurchaseOptionsQuery = { storefrontPurchaseOptions: { maxExtraQuantity: number, giftMessage: boolean, bundlePercent: number, wholesaleMinimum: number, artwork: boolean, prompt: string, fee: string, service: boolean, offerQuantity: number, offerPercent: number, fields: Array<{ label: string, kind: string, required: boolean, choices: Array<string>, fee: string }>, bundle: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, packaging: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, extras: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, recommendations: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }> } };
+
+export type SetConfiguredCartItemMutationVariables = Exact<{
+  variantId: string | number;
+  quantity: number;
+  selection: CartSelectionInput;
+}>;
+
+
+export type SetConfiguredCartItemMutation = { setConfiguredCartItem: { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, items: Array<{ lineId: string, selection: unknown, details: string | null, component: boolean, variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }>, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }> } };
+
+export type RemoveCartLineMutationVariables = Exact<{
+  lineId: string | number;
+}>;
+
+
+export type RemoveCartLineMutation = { removeCartLine: { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, items: Array<{ lineId: string, selection: unknown, details: string | null, component: boolean, variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }>, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }> } };
+
+export type CheckoutQuoteQueryVariables = Exact<{
+  input: CheckoutInput;
+}>;
+
+
+export type CheckoutQuoteQuery = { checkoutQuote: { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, items: Array<{ lineId: string, selection: unknown, details: string | null, component: boolean, variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }>, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }> } };
+
+export type ApplyForWholesaleMutationVariables = Exact<{
+  request: string;
+}>;
+
+
+export type ApplyForWholesaleMutation = { applyForWholesale: boolean };
+
+export type WholesaleStatusQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type WholesaleStatusQuery = { customerAccount: { wholesaleStatus: string } };
+
+export type SetShopperOrderAlertsMutationVariables = Exact<{
+  expoToken?: string | null | undefined;
+}>;
+
+
+export type SetShopperOrderAlertsMutation = { setShopperOrderAlerts: boolean };
+
+export type ShopperNotificationsQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type ShopperNotificationsQuery = { shopperNotifications: Array<{ id: string, title: string, body: string, createdAt: string, readAt: string | null }> };
+
+export type ReadShopperNotificationMutationVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type ReadShopperNotificationMutation = { readShopperNotification: boolean };
+
+export type DeleteCustomerAccountMutationVariables = Exact<{
+  confirmEmail: string;
+}>;
+
+
+export type DeleteCustomerAccountMutation = { deleteCustomerAccount: boolean };
+
+export type CancelCustomerOrderMutationVariables = Exact<{
+  orderNumber: number;
+}>;
+
+
+export type CancelCustomerOrderMutation = { cancelCustomerOrder: boolean };
+
+export type ReviewOrderProofMutationVariables = Exact<{
+  itemId: string | number;
+  proofUrl: string;
+  feedback?: string | null | undefined;
+}>;
+
+
+export type ReviewOrderProofMutation = { reviewOrderProof: boolean };
+
+export type MerchantPurchaseOptionsQueryVariables = Exact<{
+  productId: string | number;
+}>;
+
+
+export type MerchantPurchaseOptionsQuery = { productPurchaseOptions: { maxExtraQuantity: number, giftMessage: boolean, bundlePercent: number, wholesaleMinimum: number, artwork: boolean, wholesaleMarkup: number | null, prompt: string, fee: string, service: boolean, offerQuantity: number, offerPercent: number, fields: Array<{ label: string, kind: string, required: boolean, choices: Array<string>, fee: string }>, bundle: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, extras: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, packaging: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }>, recommendations: Array<{ variantId: string, sku: string, title: string, price: string, slug: string }> } };
+
+export type SaveMerchantPurchaseOptionsMutationVariables = Exact<{
+  productId: string | number;
+  input: PurchaseOptionsInput;
+}>;
+
+
+export type SaveMerchantPurchaseOptionsMutation = { saveProductPurchaseOptions: { prompt: string, fields: Array<{ label: string }> } };
+
+export type SetWorkStageMutationVariables = Exact<{
+  itemId: string | number;
+  status: string;
+  proofUrl?: string | null | undefined;
+}>;
+
+
+export type SetWorkStageMutation = { setOrderWorkStatus: boolean };
+
+export type DispatchOrderMutationVariables = Exact<{
+  id: string | number;
+  input: ShipmentInput;
+}>;
+
+
+export type DispatchOrderMutation = { shipOrder: { id: string, status: OrderStatus, fulfillmentStatus: FulfillmentStatus, shipments: Array<{ deliveryGroup: number | null, status: ShipmentStatus, trackingNumber: string | null }> } };
+
+export type DeliverRecipientMutationVariables = Exact<{
+  id: string | number;
+  deliveryGroup: number;
+}>;
+
+
+export type DeliverRecipientMutation = { deliverRecipient: { id: string, status: OrderStatus, fulfillmentStatus: FulfillmentStatus } };
+
+export type PendingWholesaleQueryVariables = Exact<{
+  page?: PageInput | null | undefined;
+}>;
+
+
+export type PendingWholesaleQuery = { customers: { items: Array<{ id: string, firstName: string | null, lastName: string | null, email: string | null }>, pageInfo: { hasMore: boolean, nextCursor: string | null } } };
+
+export type WholesaleRequestQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type WholesaleRequestQuery = { customer: { id: string, wholesaleStatus: string, wholesaleRequest: string | null, priceListId: string | null } };
+
+export type DecideWholesaleMutationVariables = Exact<{
+  customerId: string | number;
+  priceListId?: string | number | null | undefined;
+}>;
+
+
+export type DecideWholesaleMutation = { reviewWholesaleRequest: boolean };
+
+export type MerchantFulfilmentQueryVariables = Exact<{
+  id: string | number;
+}>;
+
+
+export type MerchantFulfilmentQuery = { order: { id: string, orderNumber: number, status: OrderStatus, fulfillmentStatus: FulfillmentStatus, items: Array<{ id: string, productTitle: string, quantity: number, details: string | null, artworkUrl: string | null, workStatus: string | null, workFeedback: string | null, workProof: string | null, deliveryGroup: number | null }>, shipments: Array<{ deliveryGroup: number | null, carrier: string | null, trackingNumber: string | null, trackingUrl: string | null, status: ShipmentStatus, shippedAt: string | null }> } };
+
 export type StorefrontSeoQueryVariables = Exact<{
   input: SeoDocumentInput;
 }>;
@@ -911,7 +1272,7 @@ export type StorefrontRoutingQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontRoutingQuery = { storefrontCanonicalHost: { businessSlug: string, appKey: string | null, canonicalHost: string, redirectTo: string | null, selfBuilt: boolean } };
+export type StorefrontRoutingQuery = { storefrontCanonicalHost: { businessSlug: string, appKey: string | null, canonicalHost: string, redirectTo: string | null, selfBuilt: boolean, forwarding: boolean } };
 
 export type StorefrontContentVersionQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -965,7 +1326,9 @@ export type StorefrontPagePreviewQuery = { storefrontPagePreview: { document: un
 
 export type PageInfoFieldsFragment = { nextCursor: string | null, hasMore: boolean, limit: number };
 
-export type StorefrontProductCardFieldsFragment = { id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> };
+export type ReviewMediaFieldsFragment = { id: string, kind: MediaKind, url: string | null, posterUrl: string | null };
+
+export type StorefrontProductCardFieldsFragment = { id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, rating: { average: number, count: number } | null, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> };
 
 export type StorefrontProductsQueryVariables = Exact<{
   filter?: StorefrontProductFilter | null | undefined;
@@ -974,14 +1337,26 @@ export type StorefrontProductsQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontProductsQuery = { storefrontProducts: { items: Array<{ id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } } };
+export type StorefrontProductsQuery = { storefrontProducts: { items: Array<{ id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, rating: { average: number, count: number } | null, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } } };
 
 export type StorefrontProductQueryVariables = Exact<{
   slug: string;
 }>;
 
 
-export type StorefrontProductQuery = { storefrontProduct: { description: string | null, seoTitle: string | null, seoDescription: string | null, tags: Array<string>, categoryIds: Array<string>, id: string, slug: string, title: string, attributes: Array<{ code: string, name: string, value: unknown }>, variants: Array<{ sku: string, title: string | null, id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean, options: Array<{ name: string, value: string }> }>, options: Array<{ name: string, values: Array<string> }>, media: Array<{ variantId: string | null, id: string, url: string | null, altText: string | null, kind: MediaKind }> } };
+export type StorefrontProductQuery = { storefrontProduct: { description: string | null, seoTitle: string | null, seoDescription: string | null, tags: Array<string>, categoryIds: Array<string>, id: string, slug: string, title: string, attributes: Array<{ code: string, name: string, value: unknown }>, variants: Array<{ sku: string, title: string | null, id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean, options: Array<{ name: string, value: string }> }>, options: Array<{ name: string, values: Array<string> }>, media: Array<{ variantId: string | null, id: string, url: string | null, altText: string | null, kind: MediaKind }>, rating: { average: number, count: number } | null } };
+
+export type StorefrontProductSaleQueryVariables = Exact<{
+  slug: string;
+}>;
+
+
+export type StorefrontProductSaleQuery = { storefrontProduct: { id: string, sale: { name: string, endsAt: string | null } | null } };
+
+export type StorefrontSalesQueryVariables = Exact<{ [key: string]: never; }>;
+
+
+export type StorefrontSalesQuery = { storefrontSales: Array<{ id: string, name: string, type: SaleType, value: string, currency: string | null, appliesTo: SaleScope, endsAt: string | null }> };
 
 export type StorefrontPricesQueryVariables = Exact<{
   variantIds: Array<string | number> | string | number;
@@ -996,6 +1371,13 @@ export type StorefrontCategoriesQueryVariables = Exact<{ [key: string]: never; }
 export type StorefrontCategoriesQuery = { storefrontCategories: Array<{ id: string, name: string, slug: string, parentId: string | null, description: string | null, imageUrl: string | null, productCount: number | null }> };
 
 export type CartFieldsFragment = { currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, propertyItems: Array<{ propertyId: string, slug: string, title: string, referenceCode: string, imageUrl: string | null, planId: string | null, planKind: string, planLabel: string, dueNow: string, balance: string, schedule: Array<{ sequence: number, dueDate: string, amount: string }> }>, items: Array<{ variantId: string, sku: string, productTitle: string, productSlug: string, imageUrl: string | null, variantTitle: string | null, quantity: number, unitPrice: string, lineTotal: string }> };
+
+export type RestoreCartMutationVariables = Exact<{
+  sessionToken: string;
+}>;
+
+
+export type RestoreCartMutation = { restoreCart: { cartToken: string } | null };
 
 export type CreateCartMutationVariables = Exact<{ [key: string]: never; }>;
 
@@ -1061,7 +1443,7 @@ export type IntroductoryOfferQuery = { introductoryOffer: { available: boolean, 
 export type StorefrontCheckoutOptionsQueryVariables = Exact<{ [key: string]: never; }>;
 
 
-export type StorefrontCheckoutOptionsQuery = { storefrontShippingMethods: Array<{ id: string, name: string, description: string | null, price: string, currency: string, rateType: ShippingRateType, minOrderSubtotal: string | null, estimatedMinDays: number | null, estimatedMaxDays: number | null, countryCodes: Array<string> }>, storefrontPaymentMethods: { online: boolean, cashOnDelivery: boolean, cashOnDeliveryCountries: Array<string> }, storefrontOrdering: { acceptingOrders: boolean, pausedMessage: string | null, minimumOrderTotal: string | null, currency: string, returnsEnabled: boolean, returnWindowDays: number } };
+export type StorefrontCheckoutOptionsQuery = { storefrontShippingMethods: Array<{ id: string, name: string, description: string | null, price: string, currency: string, rateType: ShippingRateType, kind: ShippingMethodKind, priceVaries: boolean | null, minOrderSubtotal: string | null, estimatedMinDays: number | null, estimatedMaxDays: number | null, countryCodes: Array<string> }>, storefrontPaymentMethods: { online: boolean, cards: boolean, bankTransfer: boolean, cashOnDelivery: boolean, cashOnDeliveryCountries: Array<string>, channels: Array<{ key: string, label: string }> }, storefrontOrdering: { acceptingOrders: boolean, pausedMessage: string | null, minimumOrderTotal: string | null, currency: string, returnsEnabled: boolean, returnWindowDays: number } };
 
 export type StoreRegionsQueryVariables = Exact<{
   countryCode: string;
@@ -1170,7 +1552,7 @@ export type CustomerOrderQueryVariables = Exact<{
 }>;
 
 
-export type CustomerOrderQuery = { customerOrder: { orderNumber: number, status: string, paymentStatus: string, fulfillmentStatus: string, placedAt: string, currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, note: string | null, paymentMethod: string | null, shippingMethodName: string | null, canPay: boolean, canRequestReturn: boolean, returnWindowEndsAt: string | null, shippingAddress: { recipientName: string, phone: string | null, line1: string, line2: string | null, city: string, stateRegion: string | null, postalCode: string | null, countryCode: string } | null, lines: Array<{ id: string, returnableQuantity: number, productTitle: string, variantTitle: string | null, sku: string, quantity: number, unitPrice: string, lineTotal: string, productSlug: string | null, propertySlug: string | null, imageUrl: string | null }>, instalments: Array<{ id: string, title: string, sequence: number, count: number, dueDate: string, amount: string, currency: string, status: string, paidAt: string | null, canPay: boolean }>, events: Array<{ kind: string, at: string }>, returns: Array<{ returnNumber: number, status: ReturnStatus, createdAt: string, declineReason: string | null, refundedAmount: string | null, lines: Array<{ productTitle: string, variantTitle: string | null, quantity: number }> }> } };
+export type CustomerOrderQuery = { customerOrder: { orderNumber: number, status: string, paymentStatus: string, fulfillmentStatus: string, placedAt: string, currency: string, subtotal: string, discountTotal: string, shippingTotal: string, taxTotal: string, total: string, note: string | null, paymentMethod: string | null, shippingMethodName: string | null, canPay: boolean, canRequestReturn: boolean, returnWindowEndsAt: string | null, shipping: { fee: string, estimatedMinDays: number | null, estimatedMaxDays: number | null, method: { name: string, kind: ShippingMethodKind }, pickupLocation: { name: string, addressLine1: string, addressLine2: string | null, city: string | null, stateRegion: string | null, contactPhone: string | null, openingHours: string | null, instructions: string | null } | null } | null, shippingAddress: { recipientName: string, phone: string | null, line1: string, line2: string | null, city: string, stateRegion: string | null, postalCode: string | null, countryCode: string } | null, shipments: Array<{ deliveryGroup: number | null, carrier: string | null, trackingNumber: string | null, trackingUrl: string | null, status: ShipmentStatus, shippedAt: string | null }>, lines: Array<{ id: string, returnableQuantity: number, details: string | null, workStatus: string | null, workProof: string | null, workFeedback: string | null, artworkUrl: string | null, deliveryGroup: number | null, productTitle: string, variantTitle: string | null, sku: string, quantity: number, unitPrice: string, lineTotal: string, productSlug: string | null, propertySlug: string | null, imageUrl: string | null }>, instalments: Array<{ id: string, title: string, sequence: number, count: number, dueDate: string, amount: string, currency: string, status: string, paidAt: string | null, canPay: boolean }>, events: Array<{ kind: string, at: string }>, returns: Array<{ returnNumber: number, status: ReturnStatus, createdAt: string, declineReason: string | null, refundedAmount: string | null, lines: Array<{ productTitle: string, variantTitle: string | null, quantity: number }> }> } };
 
 export type RequestCustomerOrderReturnMutationVariables = Exact<{
   orderNumber: number;
@@ -1222,7 +1604,14 @@ export type CustomerReviewsQueryVariables = Exact<{
 }>;
 
 
-export type CustomerReviewsQuery = { customerReviews: { items: Array<{ id: string, rating: number, title: string | null, body: string, status: ReviewStatus, verifiedPurchase: boolean, reply: string | null, createdAt: string, product: { slug: string | null, title: string, imageUrl: string | null } }>, pageInfo: { nextCursor: string | null, hasMore: boolean } } };
+export type CustomerReviewsQuery = { customerReviews: { items: Array<{ id: string, rating: number, title: string | null, body: string, status: ReviewStatus, verifiedPurchase: boolean, reply: string | null, createdAt: string, media: Array<{ id: string, kind: MediaKind, url: string | null, posterUrl: string | null }>, product: { slug: string | null, title: string, imageUrl: string | null } }>, pageInfo: { nextCursor: string | null, hasMore: boolean } } };
+
+export type CustomerProductsToReviewQueryVariables = Exact<{
+  limit?: number | null | undefined;
+}>;
+
+
+export type CustomerProductsToReviewQuery = { customerProductsToReview: Array<{ slug: string, title: string, imageUrl: string | null, purchasedAt: string }> };
 
 export type SavedItemsQueryVariables = Exact<{
   page?: PageInput | null | undefined;
@@ -1282,7 +1671,7 @@ export type StorefrontCollectionQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontCollectionQuery = { storefrontCollection: { id: string, title: string, slug: string, description: string | null, imageUrl: string | null, productCount: number, products: Array<{ id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> }> } };
+export type StorefrontCollectionQuery = { storefrontCollection: { id: string, title: string, slug: string, description: string | null, imageUrl: string | null, productCount: number, products: Array<{ id: string, slug: string, title: string, description: string | null, media: Array<{ id: string, url: string | null, altText: string | null, kind: MediaKind }>, rating: { average: number, count: number } | null, variants: Array<{ id: string, price: string, compareAtPrice: string | null, currency: string, inStock: boolean, lowStock: boolean }> }> } };
 
 export type StorefrontProductReviewsQueryVariables = Exact<{
   slug: string;
@@ -1290,7 +1679,7 @@ export type StorefrontProductReviewsQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontProductReviewsQuery = { storefrontProductReviews: { averageRating: number | null, reviewCount: number, distribution: Array<{ rating: number, count: number }>, page: { items: Array<{ id: string, authorName: string, rating: number, title: string | null, body: string, verifiedPurchase: boolean, reply: string | null, createdAt: string }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } } } };
+export type StorefrontProductReviewsQuery = { storefrontProductReviews: { averageRating: number | null, reviewCount: number, distribution: Array<{ rating: number, count: number }>, page: { items: Array<{ id: string, authorName: string, rating: number, title: string | null, body: string, verifiedPurchase: boolean, reply: string | null, createdAt: string, media: Array<{ id: string, kind: MediaKind, url: string | null, posterUrl: string | null }> }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } } } };
 
 export type SubmitProductReviewMutationVariables = Exact<{
   slug: string;
@@ -1346,7 +1735,7 @@ export type StorefrontReviewsQueryVariables = Exact<{
 }>;
 
 
-export type StorefrontReviewsQuery = { storefrontReviews: { items: Array<{ id: string, authorName: string, rating: number, title: string | null, body: string, reply: string | null, verifiedPurchase: boolean, createdAt: string, product: { slug: string, title: string, imageUrl: string | null } }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } }, storefrontRatingSummary: { averageRating: number | null, reviewCount: number, distribution: Array<{ rating: number, count: number }> } };
+export type StorefrontReviewsQuery = { storefrontReviews: { items: Array<{ id: string, authorName: string, rating: number, title: string | null, body: string, reply: string | null, verifiedPurchase: boolean, createdAt: string, media: Array<{ id: string, kind: MediaKind, url: string | null, posterUrl: string | null }>, product: { slug: string, title: string, imageUrl: string | null } }>, pageInfo: { nextCursor: string | null, hasMore: boolean, limit: number } }, storefrontRatingSummary: { averageRating: number | null, reviewCount: number, distribution: Array<{ rating: number, count: number }> } };
 
 export type StorefrontRecordTypesQueryVariables = Exact<{ [key: string]: never; }>;
 
@@ -1482,6 +1871,22 @@ export type SubmitReportMutationVariables = Exact<{
 
 export type SubmitReportMutation = { submitReport: boolean };
 
+export type StorefrontDeliveryAreasQueryVariables = Exact<{
+  parentId?: string | number | null | undefined;
+  countryCode?: string | null | undefined;
+}>;
+
+
+export type StorefrontDeliveryAreasQuery = { storefrontDeliveryAreas: Array<{ id: string, key: string, parentId: string | null, ancestorIds: Array<string>, countryCode: string, level: GeoAreaLevel, kind: string, code: string | null, name: string, latitude: number | null, longitude: number | null }> };
+
+export type StorefrontShippingOptionsQueryVariables = Exact<{
+  destination: ShippingDestinationInput;
+  couponCode?: string | null | undefined;
+}>;
+
+
+export type StorefrontShippingOptionsQuery = { storefrontShippingOptions: { approximate: boolean, destinationAreas: Array<{ id: string, name: string, level: GeoAreaLevel, kind: string }>, options: Array<{ methodId: string, name: string, description: string | null, kind: ShippingMethodKind, rateType: ShippingRateType, fee: string, currency: string, isFree: boolean, freeReason: ShippingFreeReason | null, rateName: string | null, freeFrom: string | null, estimatedMinDays: number | null, estimatedMaxDays: number | null, needsPickupLocation: boolean, pickupLocations: Array<{ id: string, name: string, addressLine1: string, addressLine2: string | null, city: string | null, stateRegion: string | null, countryCode: string, contactPhone: string | null, openingHours: string | null, instructions: string | null, distanceKm: number | null }> }> } };
+
 export class TypedDocumentString<TResult, TVariables>
   extends String
   implements DocumentTypeDecoration<TResult, TVariables>
@@ -1537,6 +1942,11 @@ export const PaymentSessionFieldsFragmentDoc = new TypedDocumentString(`
   amount
   currency
   methods
+  channels {
+    key
+    label
+  }
+  channel
   method
   paymentReference
   expiresAt
@@ -1556,6 +1966,13 @@ export const PaymentSessionFieldsFragmentDoc = new TypedDocumentString(`
     amount
   }
   cashOnDeliveryInstructions
+  bankTransfer {
+    accountNumber
+    accountName
+    bankName
+    amount
+    currency
+  }
 }
     `, {"fragmentName":"PaymentSessionFields"}) as unknown as TypedDocumentString<PaymentSessionFieldsFragment, unknown>;
 export const EloraFillFormFieldsFragmentDoc = new TypedDocumentString(`
@@ -1568,6 +1985,21 @@ export const EloraFillFormFieldsFragmentDoc = new TypedDocumentString(`
   max
 }
     `, {"fragmentName":"EloraFillFormFields"}) as unknown as TypedDocumentString<EloraFillFormFieldsFragment, unknown>;
+export const GeoAreaFieldsFragmentDoc = new TypedDocumentString(`
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}
+    `, {"fragmentName":"GeoAreaFields"}) as unknown as TypedDocumentString<GeoAreaFieldsFragment, unknown>;
 export const ListingCardFieldsFragmentDoc = new TypedDocumentString(`
     fragment ListingCardFields on PublicProperty {
   id
@@ -1594,35 +2026,6 @@ export const ListingCardFieldsFragmentDoc = new TypedDocumentString(`
   }
 }
     `, {"fragmentName":"ListingCardFields"}) as unknown as TypedDocumentString<ListingCardFieldsFragment, unknown>;
-export const PageInfoFieldsFragmentDoc = new TypedDocumentString(`
-    fragment PageInfoFields on PageInfo {
-  nextCursor
-  hasMore
-  limit
-}
-    `, {"fragmentName":"PageInfoFields"}) as unknown as TypedDocumentString<PageInfoFieldsFragment, unknown>;
-export const StorefrontProductCardFieldsFragmentDoc = new TypedDocumentString(`
-    fragment StorefrontProductCardFields on StorefrontProduct {
-  id
-  slug
-  title
-  description
-  media {
-    id
-    url
-    altText
-    kind
-  }
-  variants {
-    id
-    price
-    compareAtPrice
-    currency
-    inStock
-    lowStock
-  }
-}
-    `, {"fragmentName":"StorefrontProductCardFields"}) as unknown as TypedDocumentString<StorefrontProductCardFieldsFragment, unknown>;
 export const CartFieldsFragmentDoc = new TypedDocumentString(`
     fragment CartFields on Cart {
   currency
@@ -1661,6 +2064,93 @@ export const CartFieldsFragmentDoc = new TypedDocumentString(`
   total
 }
     `, {"fragmentName":"CartFields"}) as unknown as TypedDocumentString<CartFieldsFragment, unknown>;
+export const RetailCartFieldsFragmentDoc = new TypedDocumentString(`
+    fragment RetailCartFields on Cart {
+  ...CartFields
+  items {
+    lineId
+    selection
+    details
+    component
+  }
+}
+    fragment CartFields on Cart {
+  currency
+  propertyItems {
+    propertyId
+    slug
+    title
+    referenceCode
+    imageUrl
+    planId
+    planKind
+    planLabel
+    dueNow
+    balance
+    schedule {
+      sequence
+      dueDate
+      amount
+    }
+  }
+  items {
+    variantId
+    sku
+    productTitle
+    productSlug
+    imageUrl
+    variantTitle
+    quantity
+    unitPrice
+    lineTotal
+  }
+  subtotal
+  discountTotal
+  shippingTotal
+  taxTotal
+  total
+}`, {"fragmentName":"RetailCartFields"}) as unknown as TypedDocumentString<RetailCartFieldsFragment, unknown>;
+export const PageInfoFieldsFragmentDoc = new TypedDocumentString(`
+    fragment PageInfoFields on PageInfo {
+  nextCursor
+  hasMore
+  limit
+}
+    `, {"fragmentName":"PageInfoFields"}) as unknown as TypedDocumentString<PageInfoFieldsFragment, unknown>;
+export const ReviewMediaFieldsFragmentDoc = new TypedDocumentString(`
+    fragment ReviewMediaFields on ReviewMedia {
+  id
+  kind
+  url
+  posterUrl
+}
+    `, {"fragmentName":"ReviewMediaFields"}) as unknown as TypedDocumentString<ReviewMediaFieldsFragment, unknown>;
+export const StorefrontProductCardFieldsFragmentDoc = new TypedDocumentString(`
+    fragment StorefrontProductCardFields on StorefrontProduct {
+  id
+  slug
+  title
+  description
+  media {
+    id
+    url
+    altText
+    kind
+  }
+  rating {
+    average
+    count
+  }
+  variants {
+    id
+    price
+    compareAtPrice
+    currency
+    inStock
+    lowStock
+  }
+}
+    `, {"fragmentName":"StorefrontProductCardFields"}) as unknown as TypedDocumentString<StorefrontProductCardFieldsFragment, unknown>;
 export const ShopperAddressFieldsFragmentDoc = new TypedDocumentString(`
     fragment ShopperAddressFields on CustomerAddress {
   id
@@ -1980,6 +2470,11 @@ export const PaymentSessionDocument = new TypedDocumentString(`
   amount
   currency
   methods
+  channels {
+    key
+    label
+  }
+  channel
   method
   paymentReference
   expiresAt
@@ -1999,6 +2494,13 @@ export const PaymentSessionDocument = new TypedDocumentString(`
     amount
   }
   cashOnDeliveryInstructions
+  bankTransfer {
+    accountNumber
+    accountName
+    bankName
+    amount
+    currency
+  }
 }`) as unknown as TypedDocumentString<PaymentSessionQuery, PaymentSessionQueryVariables>;
 export const RefreshPaymentSessionDocument = new TypedDocumentString(`
     mutation RefreshPaymentSession($token: String!) {
@@ -2012,6 +2514,11 @@ export const RefreshPaymentSessionDocument = new TypedDocumentString(`
   amount
   currency
   methods
+  channels {
+    key
+    label
+  }
+  channel
   method
   paymentReference
   expiresAt
@@ -2031,10 +2538,17 @@ export const RefreshPaymentSessionDocument = new TypedDocumentString(`
     amount
   }
   cashOnDeliveryInstructions
+  bankTransfer {
+    accountNumber
+    accountName
+    bankName
+    amount
+    currency
+  }
 }`) as unknown as TypedDocumentString<RefreshPaymentSessionMutation, RefreshPaymentSessionMutationVariables>;
 export const StartPaymentSessionDocument = new TypedDocumentString(`
-    mutation StartPaymentSession($token: String!, $method: String!) {
-  startPaymentSession(token: $token, method: $method) {
+    mutation StartPaymentSession($token: String!, $method: String!, $channel: String) {
+  startPaymentSession(token: $token, method: $method, channel: $channel) {
     checkoutUrl
   }
 }
@@ -2078,6 +2592,88 @@ export const EloraFillFormsDocument = new TypedDocumentString(`
   options
   max
 }`) as unknown as TypedDocumentString<EloraFillFormsQuery, EloraFillFormsQueryVariables>;
+export const GeoAreaChildrenDocument = new TypedDocumentString(`
+    query GeoAreaChildren($parentId: ID, $countryCode: String, $levels: [GeoAreaLevel!]) {
+  geoAreaChildren(parentId: $parentId, countryCode: $countryCode, levels: $levels) {
+    ...GeoAreaFields
+  }
+}
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}`) as unknown as TypedDocumentString<GeoAreaChildrenQuery, GeoAreaChildrenQueryVariables>;
+export const GeoAreaPathDocument = new TypedDocumentString(`
+    query GeoAreaPath($id: ID!) {
+  geoAreaPath(id: $id) {
+    ...GeoAreaFields
+  }
+}
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}`) as unknown as TypedDocumentString<GeoAreaPathQuery, GeoAreaPathQueryVariables>;
+export const GeoAreasByIdDocument = new TypedDocumentString(`
+    query GeoAreasById($ids: [ID!]!) {
+  geoAreas(ids: $ids) {
+    ...GeoAreaFields
+  }
+}
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}`) as unknown as TypedDocumentString<GeoAreasByIdQuery, GeoAreasByIdQueryVariables>;
+export const GeoAreaSearchDocument = new TypedDocumentString(`
+    query GeoAreaSearch($query: String!, $countryCode: String, $withinId: ID, $levels: [GeoAreaLevel!], $limit: Int) {
+  geoAreaSearch(
+    query: $query
+    countryCode: $countryCode
+    withinId: $withinId
+    levels: $levels
+    limit: $limit
+  ) {
+    ...GeoAreaFields
+  }
+}
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}`) as unknown as TypedDocumentString<GeoAreaSearchQuery, GeoAreaSearchQueryVariables>;
 export const ListingsDocument = new TypedDocumentString(`
     query Listings($filter: PublicPropertyFilter, $page: PageInput) {
   listings(filter: $filter, page: $page) {
@@ -2238,6 +2834,463 @@ export const NearbyListingsDocument = new TypedDocumentString(`
     isFloorPlan
   }
 }`) as unknown as TypedDocumentString<NearbyListingsQuery, NearbyListingsQueryVariables>;
+export const RetailCartDocument = new TypedDocumentString(`
+    query RetailCart {
+  cart {
+    ...RetailCartFields
+  }
+}
+    fragment RetailCartFields on Cart {
+  ...CartFields
+  items {
+    lineId
+    selection
+    details
+    component
+  }
+}
+fragment CartFields on Cart {
+  currency
+  propertyItems {
+    propertyId
+    slug
+    title
+    referenceCode
+    imageUrl
+    planId
+    planKind
+    planLabel
+    dueNow
+    balance
+    schedule {
+      sequence
+      dueDate
+      amount
+    }
+  }
+  items {
+    variantId
+    sku
+    productTitle
+    productSlug
+    imageUrl
+    variantTitle
+    quantity
+    unitPrice
+    lineTotal
+  }
+  subtotal
+  discountTotal
+  shippingTotal
+  taxTotal
+  total
+}`) as unknown as TypedDocumentString<RetailCartQuery, RetailCartQueryVariables>;
+export const StorefrontPurchaseOptionsDocument = new TypedDocumentString(`
+    query StorefrontPurchaseOptions($productId: ID!) {
+  storefrontPurchaseOptions(productId: $productId) {
+    fields {
+      label
+      kind
+      required
+      choices
+      fee
+    }
+    maxExtraQuantity
+    giftMessage
+    bundlePercent
+    wholesaleMinimum
+    artwork
+    prompt
+    fee
+    service
+    offerQuantity
+    offerPercent
+    bundle {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    packaging {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    extras {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    recommendations {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontPurchaseOptionsQuery, StorefrontPurchaseOptionsQueryVariables>;
+export const SetConfiguredCartItemDocument = new TypedDocumentString(`
+    mutation SetConfiguredCartItem($variantId: ID!, $quantity: Int!, $selection: CartSelectionInput!) {
+  setConfiguredCartItem(
+    variantId: $variantId
+    quantity: $quantity
+    selection: $selection
+  ) {
+    ...RetailCartFields
+  }
+}
+    fragment RetailCartFields on Cart {
+  ...CartFields
+  items {
+    lineId
+    selection
+    details
+    component
+  }
+}
+fragment CartFields on Cart {
+  currency
+  propertyItems {
+    propertyId
+    slug
+    title
+    referenceCode
+    imageUrl
+    planId
+    planKind
+    planLabel
+    dueNow
+    balance
+    schedule {
+      sequence
+      dueDate
+      amount
+    }
+  }
+  items {
+    variantId
+    sku
+    productTitle
+    productSlug
+    imageUrl
+    variantTitle
+    quantity
+    unitPrice
+    lineTotal
+  }
+  subtotal
+  discountTotal
+  shippingTotal
+  taxTotal
+  total
+}`) as unknown as TypedDocumentString<SetConfiguredCartItemMutation, SetConfiguredCartItemMutationVariables>;
+export const RemoveCartLineDocument = new TypedDocumentString(`
+    mutation RemoveCartLine($lineId: ID!) {
+  removeCartLine(lineId: $lineId) {
+    ...RetailCartFields
+  }
+}
+    fragment RetailCartFields on Cart {
+  ...CartFields
+  items {
+    lineId
+    selection
+    details
+    component
+  }
+}
+fragment CartFields on Cart {
+  currency
+  propertyItems {
+    propertyId
+    slug
+    title
+    referenceCode
+    imageUrl
+    planId
+    planKind
+    planLabel
+    dueNow
+    balance
+    schedule {
+      sequence
+      dueDate
+      amount
+    }
+  }
+  items {
+    variantId
+    sku
+    productTitle
+    productSlug
+    imageUrl
+    variantTitle
+    quantity
+    unitPrice
+    lineTotal
+  }
+  subtotal
+  discountTotal
+  shippingTotal
+  taxTotal
+  total
+}`) as unknown as TypedDocumentString<RemoveCartLineMutation, RemoveCartLineMutationVariables>;
+export const CheckoutQuoteDocument = new TypedDocumentString(`
+    query CheckoutQuote($input: CheckoutInput!) {
+  checkoutQuote(input: $input) {
+    ...RetailCartFields
+  }
+}
+    fragment RetailCartFields on Cart {
+  ...CartFields
+  items {
+    lineId
+    selection
+    details
+    component
+  }
+}
+fragment CartFields on Cart {
+  currency
+  propertyItems {
+    propertyId
+    slug
+    title
+    referenceCode
+    imageUrl
+    planId
+    planKind
+    planLabel
+    dueNow
+    balance
+    schedule {
+      sequence
+      dueDate
+      amount
+    }
+  }
+  items {
+    variantId
+    sku
+    productTitle
+    productSlug
+    imageUrl
+    variantTitle
+    quantity
+    unitPrice
+    lineTotal
+  }
+  subtotal
+  discountTotal
+  shippingTotal
+  taxTotal
+  total
+}`) as unknown as TypedDocumentString<CheckoutQuoteQuery, CheckoutQuoteQueryVariables>;
+export const ApplyForWholesaleDocument = new TypedDocumentString(`
+    mutation ApplyForWholesale($request: String!) {
+  applyForWholesale(request: $request)
+}
+    `) as unknown as TypedDocumentString<ApplyForWholesaleMutation, ApplyForWholesaleMutationVariables>;
+export const WholesaleStatusDocument = new TypedDocumentString(`
+    query WholesaleStatus {
+  customerAccount {
+    wholesaleStatus
+  }
+}
+    `) as unknown as TypedDocumentString<WholesaleStatusQuery, WholesaleStatusQueryVariables>;
+export const SetShopperOrderAlertsDocument = new TypedDocumentString(`
+    mutation SetShopperOrderAlerts($expoToken: String) {
+  setShopperOrderAlerts(expoToken: $expoToken)
+}
+    `) as unknown as TypedDocumentString<SetShopperOrderAlertsMutation, SetShopperOrderAlertsMutationVariables>;
+export const ShopperNotificationsDocument = new TypedDocumentString(`
+    query ShopperNotifications {
+  shopperNotifications {
+    id
+    title
+    body
+    createdAt
+    readAt
+  }
+}
+    `) as unknown as TypedDocumentString<ShopperNotificationsQuery, ShopperNotificationsQueryVariables>;
+export const ReadShopperNotificationDocument = new TypedDocumentString(`
+    mutation ReadShopperNotification($id: ID!) {
+  readShopperNotification(id: $id)
+}
+    `) as unknown as TypedDocumentString<ReadShopperNotificationMutation, ReadShopperNotificationMutationVariables>;
+export const DeleteCustomerAccountDocument = new TypedDocumentString(`
+    mutation DeleteCustomerAccount($confirmEmail: String!) {
+  deleteCustomerAccount(confirmEmail: $confirmEmail)
+}
+    `) as unknown as TypedDocumentString<DeleteCustomerAccountMutation, DeleteCustomerAccountMutationVariables>;
+export const CancelCustomerOrderDocument = new TypedDocumentString(`
+    mutation CancelCustomerOrder($orderNumber: Int!) {
+  cancelCustomerOrder(orderNumber: $orderNumber)
+}
+    `) as unknown as TypedDocumentString<CancelCustomerOrderMutation, CancelCustomerOrderMutationVariables>;
+export const ReviewOrderProofDocument = new TypedDocumentString(`
+    mutation ReviewOrderProof($itemId: ID!, $proofUrl: String!, $feedback: String) {
+  reviewOrderProof(itemId: $itemId, proofUrl: $proofUrl, feedback: $feedback)
+}
+    `) as unknown as TypedDocumentString<ReviewOrderProofMutation, ReviewOrderProofMutationVariables>;
+export const MerchantPurchaseOptionsDocument = new TypedDocumentString(`
+    query MerchantPurchaseOptions($productId: ID!) {
+  productPurchaseOptions(productId: $productId) {
+    fields {
+      label
+      kind
+      required
+      choices
+      fee
+    }
+    maxExtraQuantity
+    giftMessage
+    bundlePercent
+    wholesaleMinimum
+    artwork
+    wholesaleMarkup
+    prompt
+    fee
+    service
+    offerQuantity
+    offerPercent
+    bundle {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    extras {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    packaging {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+    recommendations {
+      variantId
+      sku
+      title
+      price
+      slug
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<MerchantPurchaseOptionsQuery, MerchantPurchaseOptionsQueryVariables>;
+export const SaveMerchantPurchaseOptionsDocument = new TypedDocumentString(`
+    mutation SaveMerchantPurchaseOptions($productId: ID!, $input: PurchaseOptionsInput!) {
+  saveProductPurchaseOptions(productId: $productId, input: $input) {
+    prompt
+    fields {
+      label
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<SaveMerchantPurchaseOptionsMutation, SaveMerchantPurchaseOptionsMutationVariables>;
+export const SetWorkStageDocument = new TypedDocumentString(`
+    mutation SetWorkStage($itemId: ID!, $status: String!, $proofUrl: String) {
+  setOrderWorkStatus(itemId: $itemId, status: $status, proofUrl: $proofUrl)
+}
+    `) as unknown as TypedDocumentString<SetWorkStageMutation, SetWorkStageMutationVariables>;
+export const DispatchOrderDocument = new TypedDocumentString(`
+    mutation DispatchOrder($id: ID!, $input: ShipmentInput!) {
+  shipOrder(id: $id, input: $input) {
+    id
+    status
+    fulfillmentStatus
+    shipments {
+      deliveryGroup
+      status
+      trackingNumber
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<DispatchOrderMutation, DispatchOrderMutationVariables>;
+export const DeliverRecipientDocument = new TypedDocumentString(`
+    mutation DeliverRecipient($id: ID!, $deliveryGroup: Int!) {
+  deliverRecipient(id: $id, deliveryGroup: $deliveryGroup) {
+    id
+    status
+    fulfillmentStatus
+  }
+}
+    `) as unknown as TypedDocumentString<DeliverRecipientMutation, DeliverRecipientMutationVariables>;
+export const PendingWholesaleDocument = new TypedDocumentString(`
+    query PendingWholesale($page: PageInput) {
+  customers(pendingWholesale: true, page: $page) {
+    items {
+      id
+      firstName
+      lastName
+      email
+    }
+    pageInfo {
+      hasMore
+      nextCursor
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<PendingWholesaleQuery, PendingWholesaleQueryVariables>;
+export const WholesaleRequestDocument = new TypedDocumentString(`
+    query WholesaleRequest($id: ID!) {
+  customer(id: $id) {
+    id
+    wholesaleStatus
+    wholesaleRequest
+    priceListId
+  }
+}
+    `) as unknown as TypedDocumentString<WholesaleRequestQuery, WholesaleRequestQueryVariables>;
+export const DecideWholesaleDocument = new TypedDocumentString(`
+    mutation DecideWholesale($customerId: ID!, $priceListId: ID) {
+  reviewWholesaleRequest(customerId: $customerId, priceListId: $priceListId)
+}
+    `) as unknown as TypedDocumentString<DecideWholesaleMutation, DecideWholesaleMutationVariables>;
+export const MerchantFulfilmentDocument = new TypedDocumentString(`
+    query MerchantFulfilment($id: ID!) {
+  order(id: $id) {
+    id
+    orderNumber
+    status
+    fulfillmentStatus
+    items {
+      id
+      productTitle
+      quantity
+      details
+      artworkUrl
+      workStatus
+      workFeedback
+      workProof
+      deliveryGroup
+    }
+    shipments {
+      deliveryGroup
+      carrier
+      trackingNumber
+      trackingUrl
+      status
+      shippedAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<MerchantFulfilmentQuery, MerchantFulfilmentQueryVariables>;
 export const StorefrontSeoDocument = new TypedDocumentString(`
     query StorefrontSeo($input: SeoDocumentInput!) {
   storefrontSeo(input: $input) {
@@ -2321,6 +3374,7 @@ export const StorefrontRoutingDocument = new TypedDocumentString(`
     canonicalHost
     redirectTo
     selfBuilt
+    forwarding
   }
 }
     `) as unknown as TypedDocumentString<StorefrontRoutingQuery, StorefrontRoutingQueryVariables>;
@@ -2457,6 +3511,10 @@ fragment StorefrontProductCardFields on StorefrontProduct {
     altText
     kind
   }
+  rating {
+    average
+    count
+  }
   variants {
     id
     price
@@ -2508,6 +3566,10 @@ export const StorefrontProductDocument = new TypedDocumentString(`
     altText
     kind
   }
+  rating {
+    average
+    count
+  }
   variants {
     id
     price
@@ -2517,6 +3579,30 @@ export const StorefrontProductDocument = new TypedDocumentString(`
     lowStock
   }
 }`) as unknown as TypedDocumentString<StorefrontProductQuery, StorefrontProductQueryVariables>;
+export const StorefrontProductSaleDocument = new TypedDocumentString(`
+    query StorefrontProductSale($slug: String!) {
+  storefrontProduct(slug: $slug) {
+    id
+    sale {
+      name
+      endsAt
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontProductSaleQuery, StorefrontProductSaleQueryVariables>;
+export const StorefrontSalesDocument = new TypedDocumentString(`
+    query StorefrontSales {
+  storefrontSales {
+    id
+    name
+    type
+    value
+    currency
+    appliesTo
+    endsAt
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontSalesQuery, StorefrontSalesQueryVariables>;
 export const StorefrontPricesDocument = new TypedDocumentString(`
     query StorefrontPrices($variantIds: [ID!]!) {
   storefrontPrices(variantIds: $variantIds) {
@@ -2545,6 +3631,13 @@ export const StorefrontCategoriesDocument = new TypedDocumentString(`
   }
 }
     `) as unknown as TypedDocumentString<StorefrontCategoriesQuery, StorefrontCategoriesQueryVariables>;
+export const RestoreCartDocument = new TypedDocumentString(`
+    mutation RestoreCart($sessionToken: String!) {
+  restoreCart(sessionToken: $sessionToken) {
+    cartToken
+  }
+}
+    `) as unknown as TypedDocumentString<RestoreCartMutation, RestoreCartMutationVariables>;
 export const CreateCartDocument = new TypedDocumentString(`
     mutation CreateCart {
   createCart {
@@ -2839,6 +3932,8 @@ export const StorefrontCheckoutOptionsDocument = new TypedDocumentString(`
     price
     currency
     rateType
+    kind
+    priceVaries
     minOrderSubtotal
     estimatedMinDays
     estimatedMaxDays
@@ -2846,6 +3941,12 @@ export const StorefrontCheckoutOptionsDocument = new TypedDocumentString(`
   }
   storefrontPaymentMethods {
     online
+    cards
+    channels {
+      key
+      label
+    }
+    bankTransfer
     cashOnDelivery
     cashOnDeliveryCountries
   }
@@ -3023,6 +4124,25 @@ export const CustomerOrderDocument = new TypedDocumentString(`
     note
     paymentMethod
     shippingMethodName
+    shipping {
+      fee
+      method {
+        name
+        kind
+      }
+      estimatedMinDays
+      estimatedMaxDays
+      pickupLocation {
+        name
+        addressLine1
+        addressLine2
+        city
+        stateRegion
+        contactPhone
+        openingHours
+        instructions
+      }
+    }
     shippingAddress {
       recipientName
       phone
@@ -3033,9 +4153,23 @@ export const CustomerOrderDocument = new TypedDocumentString(`
       postalCode
       countryCode
     }
+    shipments {
+      deliveryGroup
+      carrier
+      trackingNumber
+      trackingUrl
+      status
+      shippedAt
+    }
     lines {
       id
       returnableQuantity
+      details
+      workStatus
+      workProof
+      workFeedback
+      artworkUrl
+      deliveryGroup
       productTitle
       variantTitle
       sku
@@ -3155,6 +4289,9 @@ export const CustomerReviewsDocument = new TypedDocumentString(`
       verifiedPurchase
       reply
       createdAt
+      media {
+        ...ReviewMediaFields
+      }
       product {
         slug
         title
@@ -3167,7 +4304,22 @@ export const CustomerReviewsDocument = new TypedDocumentString(`
     }
   }
 }
-    `) as unknown as TypedDocumentString<CustomerReviewsQuery, CustomerReviewsQueryVariables>;
+    fragment ReviewMediaFields on ReviewMedia {
+  id
+  kind
+  url
+  posterUrl
+}`) as unknown as TypedDocumentString<CustomerReviewsQuery, CustomerReviewsQueryVariables>;
+export const CustomerProductsToReviewDocument = new TypedDocumentString(`
+    query CustomerProductsToReview($limit: Int) {
+  customerProductsToReview(limit: $limit) {
+    slug
+    title
+    imageUrl
+    purchasedAt
+  }
+}
+    `) as unknown as TypedDocumentString<CustomerProductsToReviewQuery, CustomerProductsToReviewQueryVariables>;
 export const SavedItemsDocument = new TypedDocumentString(`
     query SavedItems($page: PageInput) {
   savedItems(page: $page) {
@@ -3265,6 +4417,10 @@ export const StorefrontCollectionDocument = new TypedDocumentString(`
     altText
     kind
   }
+  rating {
+    average
+    count
+  }
   variants {
     id
     price
@@ -3293,6 +4449,9 @@ export const StorefrontProductReviewsDocument = new TypedDocumentString(`
         verifiedPurchase
         reply
         createdAt
+        media {
+          ...ReviewMediaFields
+        }
       }
       pageInfo {
         ...PageInfoFields
@@ -3304,6 +4463,12 @@ export const StorefrontProductReviewsDocument = new TypedDocumentString(`
   nextCursor
   hasMore
   limit
+}
+fragment ReviewMediaFields on ReviewMedia {
+  id
+  kind
+  url
+  posterUrl
 }`) as unknown as TypedDocumentString<StorefrontProductReviewsQuery, StorefrontProductReviewsQueryVariables>;
 export const SubmitProductReviewDocument = new TypedDocumentString(`
     mutation SubmitProductReview($slug: String!, $input: ProductReviewInput!) {
@@ -3518,6 +4683,9 @@ export const StorefrontReviewsDocument = new TypedDocumentString(`
       reply
       verifiedPurchase
       createdAt
+      media {
+        ...ReviewMediaFields
+      }
       product {
         slug
         title
@@ -3541,6 +4709,12 @@ export const StorefrontReviewsDocument = new TypedDocumentString(`
   nextCursor
   hasMore
   limit
+}
+fragment ReviewMediaFields on ReviewMedia {
+  id
+  kind
+  url
+  posterUrl
 }`) as unknown as TypedDocumentString<StorefrontReviewsQuery, StorefrontReviewsQueryVariables>;
 export const StorefrontRecordTypesDocument = new TypedDocumentString(`
     query StorefrontRecordTypes {
@@ -4004,3 +5178,64 @@ export const SubmitReportDocument = new TypedDocumentString(`
   submitReport(input: $input)
 }
     `) as unknown as TypedDocumentString<SubmitReportMutation, SubmitReportMutationVariables>;
+export const StorefrontDeliveryAreasDocument = new TypedDocumentString(`
+    query StorefrontDeliveryAreas($parentId: ID, $countryCode: String) {
+  storefrontDeliveryAreas(parentId: $parentId, countryCode: $countryCode) {
+    ...GeoAreaFields
+  }
+}
+    fragment GeoAreaFields on GeoArea {
+  id
+  key
+  parentId
+  ancestorIds
+  countryCode
+  level
+  kind
+  code
+  name
+  latitude
+  longitude
+}`) as unknown as TypedDocumentString<StorefrontDeliveryAreasQuery, StorefrontDeliveryAreasQueryVariables>;
+export const StorefrontShippingOptionsDocument = new TypedDocumentString(`
+    query StorefrontShippingOptions($destination: ShippingDestinationInput!, $couponCode: String) {
+  storefrontShippingOptions(destination: $destination, couponCode: $couponCode) {
+    approximate
+    destinationAreas {
+      id
+      name
+      level
+      kind
+    }
+    options {
+      methodId
+      name
+      description
+      kind
+      rateType
+      fee
+      currency
+      isFree
+      freeReason
+      rateName
+      freeFrom
+      estimatedMinDays
+      estimatedMaxDays
+      needsPickupLocation
+      pickupLocations {
+        id
+        name
+        addressLine1
+        addressLine2
+        city
+        stateRegion
+        countryCode
+        contactPhone
+        openingHours
+        instructions
+        distanceKm
+      }
+    }
+  }
+}
+    `) as unknown as TypedDocumentString<StorefrontShippingOptionsQuery, StorefrontShippingOptionsQueryVariables>;

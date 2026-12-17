@@ -221,3 +221,148 @@ export async function uploadMedia(
 
   return { assetId: finalized.id }
 }
+
+/** A shopper's review: photos up to 10 MB and videos up to 100 MB, six at most (the API's limits). */
+export const REVIEW_IMAGE_MIME_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/avif",
+] as const
+export const REVIEW_MEDIA_MIME_TYPES = [
+  ...REVIEW_IMAGE_MIME_TYPES,
+  ...VIDEO_MIME_TYPES,
+] as const
+export const REVIEW_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+export const REVIEW_VIDEO_MAX_BYTES = 100 * 1024 * 1024
+export const REVIEW_MEDIA_MAX = 6
+
+/** Why this file can't go on a review, in the shopper's words; null when it can. */
+export function reviewMediaProblem(file: {
+  type: string
+  size: number
+}): string | null {
+  const video = (VIDEO_MIME_TYPES as readonly string[]).includes(file.type)
+  const image = (REVIEW_IMAGE_MIME_TYPES as readonly string[]).includes(
+    file.type
+  )
+  if (!video && !image)
+    return "Add a photo (JPEG, PNG, WebP or AVIF) or a video (MP4, WebM or MOV)."
+  if (file.size === 0) return "That file is empty."
+  if (video && file.size > REVIEW_VIDEO_MAX_BYTES)
+    return "Videos can be up to 100 MB. Use a shorter one."
+  if (image && file.size > REVIEW_IMAGE_MAX_BYTES)
+    return "Photos can be up to 10 MB."
+  return null
+}
+
+type Outcome<T> = ({ ok: true } & T) | { ok: false; error: string }
+
+/**
+ * Uploads a file through a session another server opens and completes (a
+ * store's Server Actions, for a shopper's review photos): it starts the
+ * upload, sends the bytes straight to ARK with the SDK (presigned URLs
+ * only), then completes it. Throws an Error whose message is for the
+ * shopper. Returns the asset id.
+ */
+export async function uploadThrough(options: {
+  file: Blob & { name?: string }
+  start: (file: {
+    filename: string
+    mimeType: string
+    byteSize: number
+    idempotencyKey: string
+  }) => Promise<Outcome<{ asset: { id: string }; upload: UploadInstruction }>>
+  complete: (
+    assetId: string,
+    parts?: { partNumber: number; etag: string }[]
+  ) => Promise<Outcome<object>>
+  signal?: AbortSignal
+  onProgress?: (progress: ArkProgress) => void
+}): Promise<UploadMediaResult> {
+  const started = await options.start({
+    filename: options.file.name || "upload",
+    mimeType: options.file.type,
+    byteSize: options.file.size,
+    idempotencyKey: createIdempotencyKey(),
+  })
+  if (!started.ok) throw new Error(started.error)
+  const { parts } = await uploadToSession(
+    options.file,
+    toArkSession(started.asset.id, started.upload),
+    { signal: options.signal, onProgress: options.onProgress }
+  ).catch((error: unknown) => {
+    if (options.signal?.aborted) throw error
+    throw new Error(
+      "That file didn’t upload. Check your connection and try again."
+    )
+  })
+  const done = await options.complete(started.asset.id, parts)
+  if (!done.ok) throw new Error(done.error)
+  return { assetId: started.asset.id }
+}
+
+/** Signed-in shopper image for a configured order. Use from a trusted
+ * client with its own shopper session, or mediate the calls on the server. */
+export async function uploadOrderArtwork(options: {
+  rest: RestTransport
+  customerToken: string
+  storefrontId?: string
+  storefrontHost?: string
+  file: Blob & { name?: string }
+  signal?: AbortSignal
+  onProgress?: (progress: ArkProgress) => void
+}) {
+  const {
+    rest,
+    file,
+    customerToken,
+    storefrontId,
+    storefrontHost,
+    signal,
+    onProgress,
+  } = options
+  if (!customerToken || (!storefrontId && !storefrontHost))
+    throw new Error("Sign in to the store before uploading artwork.")
+  const problem = preflightUpload(
+    file,
+    REVIEW_IMAGE_MIME_TYPES,
+    10 * 1024 * 1024
+  )
+  if (problem)
+    throw new Error(
+      problem.code === "type"
+        ? "Use a JPEG, PNG, WebP or AVIF image."
+        : problem.message
+    )
+  const headers: Record<string, string> = {
+    "X-Customer-Token": customerToken,
+    ...(storefrontId
+      ? { "X-Storefront-Id": storefrontId }
+      : { "X-Storefront-Host": storefrontHost! }),
+  }
+  const { asset, upload } = await rest<UploadsResponse>({
+    method: "POST",
+    path: "/storefront/reviews/media/uploads",
+    body: {
+      filename: file.name || "artwork",
+      byteSize: file.size,
+      mimeType: file.type,
+    },
+    headers: { ...headers, "Idempotency-Key": createIdempotencyKey() },
+    signal,
+  })
+  const { parts } = await uploadToSession(
+    file,
+    toArkSession(asset.id, upload),
+    { signal, onProgress }
+  )
+  const result = await rest<{ id: string; status: string }>({
+    method: "POST",
+    path: `/storefront/reviews/media/${asset.id}/complete`,
+    body: parts ? { parts } : {},
+    headers,
+    signal,
+  })
+  return { artworkId: result.id, status: result.status }
+}
